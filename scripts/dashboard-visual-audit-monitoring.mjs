@@ -137,22 +137,30 @@ export async function checkSmokeRotationAuditDetail({ cdp, timeoutMs }) {
     return Boolean(button);
   })()`);
   assert.equal(filterFound, true, "스모크 계정 점검 결과 감사 필터를 찾지 못했습니다");
-  await waitForCondition(
-    cdp,
-    `new URLSearchParams(location.search).get('filter') === 'smoke_rotation_result' &&
-      document.querySelector('[data-visual-surface]')?.getAttribute('aria-busy') === 'false'`,
-    timeoutMs,
-    "스모크 계정 점검 감사 로그를 불러오지 못했습니다",
-  );
-
-  const auditEvent = await evaluate(cdp, `(() => {
-    const row = document.querySelector('tr[data-audit-event="smoke_rotation_failed"]') ||
-      document.querySelector('tr[data-audit-event="smoke_rotation_succeeded"]');
+  // The URL can change before the filtered table starts loading.
+  const rotationDetailTarget = `(() => {
+    const table = document.querySelector('[data-table-scroll="audit-log"]')
+      ?.closest('[data-visual-surface]');
+    if (new URLSearchParams(location.search).get('filter') !== 'smoke_rotation_result' ||
+        table?.getAttribute('aria-busy') !== 'false') return null;
+    const row = table.querySelector('tr[data-audit-event="smoke_rotation_failed"]') ||
+      table.querySelector('tr[data-audit-event="smoke_rotation_succeeded"]');
     const button = Array.from(row?.querySelectorAll('button') || []).find(
       (item) => item.textContent?.trim() === '상세 보기'
     );
-    button?.click();
-    return button ? row?.getAttribute('data-audit-event') : null;
+    return button ? { event: row.getAttribute('data-audit-event'), button } : null;
+  })()`;
+  await waitForCondition(
+    cdp,
+    `Boolean(${rotationDetailTarget})`,
+    timeoutMs,
+    "스모크 계정 점검 성공 또는 실패 감사 로그를 찾지 못했습니다",
+  );
+
+  const auditEvent = await evaluate(cdp, `(() => {
+    const target = ${rotationDetailTarget};
+    target?.button.click();
+    return target?.event ?? null;
   })()`);
   const expectation = getSmokeRotationAuditExpectation(auditEvent);
   assert.ok(expectation, "스모크 계정 점검 성공 또는 실패 감사 로그를 찾지 못했습니다");
