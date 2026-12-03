@@ -6,7 +6,6 @@ import {
 } from "./dashboard-visual-runner.mjs";
 import {
   connectToSmokePage,
-  evaluateInSmokePage as evaluate,
   launchSmokeChrome,
   navigateSmokePage,
   runSmokeBrowserCdpSelfTest,
@@ -41,6 +40,7 @@ import {
   runSmokeServicesApiChecks,
   runSmokeServicesApiChecksSelfTest,
 } from "./smoke-services-api-checks.mjs";
+import { runSmokeServicesPageSelfTest, waitForServicesPage } from "./smoke-services-page.mjs";
 
 const DEFAULT_TIMEOUT_MS = 40_000;
 
@@ -85,7 +85,8 @@ async function main() {
     }
 
     await navigateSmokePage(cdp, `${baseUrl}/dashboard/services`, timeoutMs);
-    await waitForServicesPage(cdp, timeoutMs);
+    const { reloaded } = await waitForServicesPage(cdp, timeoutMs);
+    if (reloaded) console.log("빈 서비스 화면을 새로고침한 뒤 검사를 계속합니다.");
 
     const results = await runSmokeServicesApiChecks(cdp);
 
@@ -148,37 +149,6 @@ function normalizeBaseUrl(value) {
   return withScheme.replace(/\/+$/, "");
 }
 
-async function waitForServicesPage(cdp, timeoutMs) {
-  const deadline = Date.now() + timeoutMs;
-  let lastHref = "";
-  let lastText = "";
-
-  while (Date.now() < deadline) {
-    const snapshot = await evaluate(cdp, `({
-      href: location.href,
-      text: document.body.innerText.slice(0, 4000)
-    })`);
-    lastHref = snapshot.href;
-    lastText = snapshot.text;
-    if (new URL(snapshot.href).pathname === "/login") {
-      throw new Error("서비스 화면 대신 로그인 화면으로 이동했습니다. 세션 쿠키를 확인하세요.");
-    }
-    if (
-      snapshot.text.includes("서비스") &&
-      snapshot.text.includes("Traefik 라우팅 서비스 관리")
-    ) {
-      return;
-    }
-    await sleep(300);
-  }
-
-  throw new Error(`서비스 화면 렌더링 대기 시간 초과: ${lastHref} ${lastText.slice(0, 200)}`);
-}
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 async function runSelfTest() {
   assert.equal(normalizeBaseUrl("example.com/"), "https://example.com");
   assert.equal(normalizeBaseUrl("http://localhost:3000/"), "http://localhost:3000");
@@ -205,6 +175,7 @@ async function runSelfTest() {
   runAuditSecuritySettingChangesSelfTest();
   runSmokeSessionCapabilitiesSelfTest();
   await runSmokeBrowserCdpSelfTest();
+  await runSmokeServicesPageSelfTest();
   await runDashboardVisualSmokeSelfTest();
   console.log("서비스 브라우저 스모크 self-test 통과");
 }
