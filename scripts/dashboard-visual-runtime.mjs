@@ -66,7 +66,8 @@ export async function installClipboardCapture(cdp) {
 export async function waitForCondition(cdp, expression, timeoutMs, message) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (await evaluate(cdp, expression)) return;
+    const result = await evaluate(cdp, expression);
+    if (result) return result;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   throw new Error(message);

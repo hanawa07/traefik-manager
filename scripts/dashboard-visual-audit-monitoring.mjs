@@ -137,8 +137,8 @@ export async function checkSmokeRotationAuditDetail({ cdp, timeoutMs }) {
     return Boolean(button);
   })()`);
   assert.equal(filterFound, true, "스모크 계정 점검 결과 감사 필터를 찾지 못했습니다");
-  // The URL can change before the filtered table starts loading.
-  const rotationDetailTarget = `(() => {
+  // Find and open the row in one browser call so a refresh cannot separate them.
+  const openRotationDetail = `(() => {
     const table = document.querySelector('[data-table-scroll="audit-log"]')
       ?.closest('[data-visual-surface]');
     if (new URLSearchParams(location.search).get('filter') !== 'smoke_rotation_result' ||
@@ -148,22 +148,28 @@ export async function checkSmokeRotationAuditDetail({ cdp, timeoutMs }) {
     const button = Array.from(row?.querySelectorAll('button') || []).find(
       (item) => item.textContent?.trim() === '상세 보기'
     );
-    return button ? { event: row.getAttribute('data-audit-event'), button } : null;
+    button?.click();
+    return button ? row.getAttribute('data-audit-event') : null;
   })()`;
-  await waitForCondition(
-    cdp,
-    `Boolean(${rotationDetailTarget})`,
-    timeoutMs,
-    "스모크 계정 점검 성공 또는 실패 감사 로그를 찾지 못했습니다",
-  );
-
-  const auditEvent = await evaluate(cdp, `(() => {
-    const target = ${rotationDetailTarget};
-    target?.button.click();
-    return target?.event ?? null;
-  })()`);
+  const auditEvent = await waitForCondition(
+    cdp, openRotationDetail, timeoutMs, "스모크 계정 점검 결과 행을 기다리다 시간 초과",
+  ).catch(async (error) => {
+    const probe = await evaluate(cdp, `(async () => {
+      const response = await fetch('/api/v1/audit?event=smoke_rotation_result&limit=10&offset=0',
+        { signal: AbortSignal.timeout(3000) });
+      const rows = response.ok ? await response.json() : [];
+      return {
+        status: response.status,
+        matches: Array.isArray(rows)
+          ? rows.filter((row) => ['smoke_rotation_failed', 'smoke_rotation_succeeded'].includes(row?.event)).length
+          : 0,
+      };
+    })()`).catch(() => null);
+    const summary = probe ? `HTTP ${probe.status}, 결과 행 ${probe.matches}개` : "응답 확인 불가";
+    throw new Error(`${error.message} (감사 API: ${summary})`, { cause: error });
+  });
   const expectation = getSmokeRotationAuditExpectation(auditEvent);
-  assert.ok(expectation, "스모크 계정 점검 성공 또는 실패 감사 로그를 찾지 못했습니다");
+  assert.ok(expectation, "스모크 계정 점검 감사 이벤트 유형이 올바르지 않습니다");
   await waitForCondition(
     cdp,
     `(() => {
