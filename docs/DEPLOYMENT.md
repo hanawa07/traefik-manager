@@ -176,13 +176,14 @@ Traefik 정적 설정을 수동으로 바꾼 뒤 재생성할 때도 직접 `doc
 
 ### Digest 고정 이미지 수동 전환
 
-동일 메이저 안에서 digest 고정 이미지를 상향하려면 릴리스 노트와 설정 호환성을 검토하고 운영 점검 창을 승인받습니다. 공식 레지스트리에서 확인한 후보 `태그@sha256:...`를 준비하고, 현재 이미지와 후보 이미지가 모두 로컬에 있는지 확인합니다. **Compose를 미리 수정하지 않습니다.**
+동일 메이저 안에서 digest 고정 이미지를 상향하려면 릴리스 노트와 설정 호환성을 검토하고 운영 점검 창을 승인받습니다. 공식 레지스트리에서 확인한 후보 `태그@sha256:...`를 준비하고, 현재 이미지와 후보 이미지가 모두 로컬에 있는지 확인합니다. **Compose를 미리 수정하지 않습니다.** 변경 없는 GET으로 HTTP 200을 반환하는 대표 공개 HTTPS 주소 1~3개를 지정합니다. 주소에는 자격 증명, 쿼리, 프래그먼트, 별도 포트를 넣지 않습니다.
 
 ```bash
-scripts/run-traefik-recreate-safely.sh --target-image="$verified_traefik_image"
+TM_TRAEFIK_MANUAL_HTTPS_URLS="$(printf '%s\n' 'https://site.example.com/' 'https://shop.example.com/')" \
+  scripts/run-traefik-recreate-safely.sh --target-image="$verified_traefik_image"
 ```
 
-이 옵션은 기존 Compose·ACME 백업을 만들고 잠금 아래에서 Traefik 이미지 한 곳만 바꿉니다. 대상 서비스만 로컬 이미지로 재생성하고 버전, 이미지 ID, health, 네트워크, Manager route를 검증합니다. 검증 실패 시 기존 Compose와 기존 digest 이미지로 복구합니다. ACME 백업은 별도 복구용으로 보존하고 자동 롤백 시 활성 ACME 파일을 덮어쓰지 않습니다. 대시보드의 자동 요청 제한은 변경되지 않습니다. 성공 후에는 대표 외부 라우트와 TLS도 확인합니다.
+대표 주소마다 공개 DNS와 로컬 Traefik 443 직접 연결을 모두 검사합니다. 두 경로에서 호스트명과 TLS 인증서를 검증하며 리다이렉트는 따라가지 않습니다. 전환 전 HTTPS 점검이 실패하면 중단합니다. 전환 전 점검이 통과하면 기존 Compose·ACME를 백업하고 잠금 아래에서 Traefik 이미지 한 곳만 바꿉니다. 대상 서비스만 로컬 이미지로 재생성하고 버전, 이미지 ID, health, 네트워크, Manager route, 대표 HTTPS를 검증합니다. 실패 시 기존 Compose와 기존 digest 이미지로 복구하고 대표 HTTPS를 다시 확인합니다. 복원 후에도 HTTPS 점검이 실패하면 복구를 확인하지 못한 것으로 기록하고 기존 알림 경로로 보고합니다. ACME 백업은 별도 복구용으로 보존하며 자동 롤백에서 활성 ACME 파일을 덮어쓰지 않습니다. 대시보드의 자동 요청 제한은 변경되지 않습니다.
 
 ## 검증 체크리스트
 

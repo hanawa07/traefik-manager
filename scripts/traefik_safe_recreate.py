@@ -5,8 +5,9 @@ import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
+from traefik_manual_https import parse_https_routes, validate_https_routes
 from traefik_manual_image import LOCAL_IMAGE_ONLY, ManualImage
 from traefik_recreate_audit import record_managed_recreation, safe_current_container_id
 from traefik_recreate_checkpoint import (
@@ -29,9 +30,11 @@ def perform_recreate(
     actor: str,
     *,
     target_image: str | None = None,
+    https_urls: str = "",
 ) -> str:
     if target_image is not None and not config.manager_health_url:
         raise ValueError("수동 이미지 전환에는 Manager 경유 헬스 검사 주소가 필요합니다")
+    routes = parse_https_routes(https_urls) if target_image is not None else ()
     current_version = _required_current_version(config)
     _validate_runtime(config, current_version)
     candidate = (
@@ -40,6 +43,7 @@ def perform_recreate(
     )
     if candidate:
         _require_runtime_compose_match(config)
+        validate_https_routes(config.curl_bin, routes)
     checkpoint = ensure_runtime_checkpoint(config, current_version)
     previous_container_id = safe_current_container_id(config)
     if candidate and not previous_container_id:
@@ -63,6 +67,7 @@ def perform_recreate(
         _require_runtime_compose_match(config)
         if candidate:
             candidate.validate(config)
+            validate_https_routes(config.curl_bin, routes)
     except Exception as update_error:
         audit_error = _record_recreation(config, previous_container_id, "manual_safe", actor)
         return _recover(
@@ -73,6 +78,7 @@ def perform_recreate(
             actor,
             audit_error,
             candidate,
+            routes,
         )
 
     metadata_errors = [
@@ -110,6 +116,7 @@ def _recover(
     actor: str,
     candidate_audit_error: str | None,
     candidate: ManualImage | None = None,
+    routes: tuple[SplitResult, ...] = (),
 ) -> str:
     rollback_container_id = safe_current_container_id(config)
     try:
@@ -133,6 +140,7 @@ def _recover(
             rollback_audit_error = None
         if candidate:
             candidate.validate(config, rollback=True)
+            validate_https_routes(config.curl_bin, routes)
     except Exception as rollback_error:
         _record_recreation(
             config,
@@ -304,6 +312,7 @@ def main() -> int:
             arguments.force_recreate,
             os.environ.get("USER", "host"),
             target_image=arguments.target_image,
+            https_urls=os.environ.get("TM_TRAEFIK_MANUAL_HTTPS_URLS", ""),
         )
     except Exception as exc:
         print(f"Traefik 안전 재생성 실패: {message(exc)}", file=sys.stderr)

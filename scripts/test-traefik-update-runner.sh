@@ -133,6 +133,29 @@ exit 1
 SCRIPT
 cat > "${fake_curl}" <<'SCRIPT'
 #!/usr/bin/env bash
+if [[ " $* " == *' --write-out '* ]]; then
+  [[ "${1}" == '-q' && " $* " == *' --proto =https '* ]] || exit 50
+  [[ " $* " != *' --insecure '* && " $* " != *' --location '* ]] || exit 50
+  image="$(cat "${TM_TEST_IMAGE_FILE}")"
+  if [[ " $* " == *' --resolve '* ]]; then
+    [[ " $* " == *' edge.example.com:443:127.0.0.1 '* ]] || exit 50
+    phase=origin
+  else
+    phase=public
+  fi
+  printf 'https|%s|%s\n' "${phase}" "${image}" >> "${TM_TEST_DOCKER_LOG}"
+  if [[ "${phase}" == origin && "${TM_TEST_HTTPS_BAD_CERT_FOR:-}" == "${image}" ]]; then
+    printf '%s\n' 'private curl diagnostic with URL https://edge.example.com/' >&2
+    exit 60
+  fi
+  if [[ "${phase}" == public ]] && { [[ "${TM_TEST_HTTPS_ERROR_FOR:-}" == "${image}" ]] ||
+      (( $(cat "${TM_TEST_CONTAINER_ID_COUNTER}") > ${TM_TEST_HTTPS_ERROR_AFTER:-9999} )); }; then
+    printf '503'
+    exit 0
+  fi
+  printf '200'
+  exit 0
+fi
 printf '%s\n' '{"status":"정상"}'
 SCRIPT
 cat > "${fake_alert}" <<'SCRIPT'
@@ -221,6 +244,8 @@ run_safe_recreate() {
   TM_TEST_SERVICE="${compose_service}" \
   TM_TEST_CONTAINER="${traefik_container}" \
   TM_TEST_NETWORK="${traefik_network}" \
+  TM_TEST_ALERT_CALL_LOG="${alert_call_log}" \
+  TM_TEST_ALERT_CAPTURE="${alert_capture}" \
     "${SCRIPT_DIR}/run-traefik-recreate-safely.sh" "$@"
 }
 
@@ -384,6 +409,11 @@ printf '%s\n' 'services:' "  ${compose_service}:" "    image: ${pinned_old}" > "
 rm -- "${state_dir}/traefik-safe-recreate-checkpoint.json"
 run_safe_recreate --checkpoint
 up_count_before="$(grep -c '^up|' "${docker_log}")"
+if TM_TRAEFIK_MANUAL_HTTPS_URLS='' run_safe_recreate "--target-image=${pinned_new}"; then
+  echo "대표 HTTPS 주소가 없는데 전환이 허용되었습니다" >&2
+  exit 1
+fi
+export TM_TRAEFIK_MANUAL_HTTPS_URLS='https://edge.example.com/'
 if TM_TEST_MISSING_IMAGE="${pinned_new}" run_safe_recreate "--target-image=${pinned_new}"; then
   echo "로컬에 없는 이미지의 적용을 거부하지 않았습니다" >&2
   exit 1
@@ -394,6 +424,12 @@ if run_safe_recreate --target-image=traefik:v3.8.0; then
 fi
 [[ "$(grep -c '^up|' "${docker_log}")" -eq "${up_count_before}" ]]
 grep -Fxq "    image: ${pinned_old}" "${overlay}"
+
+if TM_TEST_HTTPS_ERROR_FOR="${pinned_old}" run_safe_recreate "--target-image=${pinned_new}"; then
+  echo "기존 공개 경로에 장애가 있는데 전환이 허용되었습니다" >&2
+  exit 1
+fi
+[[ "$(grep -c '^up|' "${docker_log}")" -eq "${up_count_before}" ]]
 
 if TM_TEST_WRONG_COMPOSE_FOR="${pinned_new}" run_safe_recreate "--target-image=${pinned_new}"; then
   echo "승인 외 Compose 변경을 거부하지 않았습니다" >&2
@@ -412,9 +448,35 @@ grep -Fq '"status":"rolled_back"' "${state_dir}/traefik-recovery.json"
 tail -n 1 "${state_dir}/traefik-recreations.jsonl" | grep -Fq '"source":"rollback"'
 grep -Fq -- "|-d --force-recreate --no-deps --no-build --pull never ${compose_service}" "${docker_log}"
 
+for failure in TM_TEST_HTTPS_BAD_CERT_FOR TM_TEST_HTTPS_ERROR_FOR; do
+  if (export "${failure}=${pinned_new}"; run_safe_recreate "--target-image=${pinned_new}"); then
+    echo "후보 HTTPS 검증이 실패했는데 전환이 성공으로 처리되었습니다" >&2
+    exit 1
+  fi
+  grep -Fxq "${pinned_old}" "${temporary_dir}/image"
+  grep -Fxq "    image: ${pinned_old}" "${overlay}"
+  grep -Fq "\"image\":\"${pinned_old}\"" "${state_dir}/traefik-safe-recreate-checkpoint.json"
+  tail -n 1 "${docker_log}" | grep -Fxq "https|public|${pinned_old}"
+  grep -Fq '"status":"rolled_back"' "${state_dir}/traefik-recovery.json"
+  if grep -Fq 'https://edge.example.com/' "${state_dir}/traefik-update-runner.json"; then
+    echo "호스트 상태에 점검 URL이 기록되었습니다" >&2
+    exit 1
+  fi
+done
+
+if TM_TEST_HTTPS_ERROR_AFTER="$(cat "${container_id_counter}")" run_safe_recreate "--target-image=${pinned_new}"; then
+  echo "기존 이미지 복원 후에도 HTTPS가 실패했는데 성공으로 처리되었습니다" >&2
+  exit 1
+fi
+grep -Fxq "${pinned_old}" "${temporary_dir}/image"
+grep -Fq '"status":"rollback_failed"' "${state_dir}/traefik-recovery.json"
+grep -Fxq 'Traefik 수동 안전 재생성' "${alert_capture}"
+
 run_safe_recreate "--target-image=${pinned_new}"
 grep -Fxq "${pinned_new}" "${temporary_dir}/image"
 grep -Fxq "    image: ${pinned_new}" "${overlay}"
 grep -Fq "\"image\":\"${pinned_new}\"" "${state_dir}/traefik-safe-recreate-checkpoint.json"
 grep -Fq -- "|-d --no-deps --no-build --pull never ${compose_service}" "${docker_log}"
+grep -Fxq "https|origin|${pinned_new}" "${docker_log}"
+grep -Fxq "https|public|${pinned_new}" "${docker_log}"
 echo "Traefik 안전 업데이트 실행기 self-test 통과"
