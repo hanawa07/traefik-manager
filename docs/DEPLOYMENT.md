@@ -174,6 +174,16 @@ Compose 파일명이 기본 `docker-compose.yml`이 아니면 Traefik 디렉터�
 
 Traefik 정적 설정을 수동으로 바꾼 뒤 재생성할 때도 직접 `docker compose up -d traefik`를 실행하지 않고 `scripts/run-traefik-recreate-safely.sh`를 사용합니다. 실행 중인 컨테이너와 현재 Compose 해시가 같을 때 마지막 정상 체크포인트를 자동 생성하며, 재생성 후 컨테이너 health·버전·네트워크·Manager route와 Compose 해시를 검증합니다. 검증에 실패하면 체크포인트의 Compose를 복원하고 Traefik만 다시 재생성하며, 복구도 실패하면 Anubis 운영 알림을 요청합니다. 설정·이미지 변화 없이 통제된 재생성을 검증할 때만 `--force-recreate`를 붙이고, 재생성 없이 현재 정상 구성을 확인하려면 `--checkpoint`를 사용합니다. 같은 보호 구간과 업데이트 잠금을 공유하므로 자동 패치 작업과 충돌하지 않습니다. 장애 복구와 자동 롤백은 이 대기를 적용하지 않습니다.
 
+### Digest 고정 이미지 수동 전환
+
+동일 메이저 안에서 digest 고정 이미지를 상향하려면 릴리스 노트와 설정 호환성을 검토하고 운영 점검 창을 승인받습니다. 공식 레지스트리에서 확인한 후보 `태그@sha256:...`를 준비하고, 현재 이미지와 후보 이미지가 모두 로컬에 있는지 확인합니다. **Compose를 미리 수정하지 않습니다.**
+
+```bash
+scripts/run-traefik-recreate-safely.sh --target-image="$verified_traefik_image"
+```
+
+이 옵션은 기존 Compose·ACME 백업을 만들고 잠금 아래에서 Traefik 이미지 한 곳만 바꿉니다. 대상 서비스만 로컬 이미지로 재생성하고 버전, 이미지 ID, health, 네트워크, Manager route를 검증합니다. 검증 실패 시 기존 Compose와 기존 digest 이미지로 복구합니다. ACME 백업은 별도 복구용으로 보존하고 자동 롤백 시 활성 ACME 파일을 덮어쓰지 않습니다. 대시보드의 자동 요청 제한은 변경되지 않습니다. 성공 후에는 대표 외부 라우트와 TLS도 확인합니다.
+
 ## 검증 체크리스트
 
 - `curl <MANAGER_BASE_URL>/api/health`가 `{"status":"정상"}`을 반환하며, 이 경로는 frontend를 거쳐 backend까지 확인합니다.

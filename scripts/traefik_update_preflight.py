@@ -13,6 +13,12 @@ from traefik_update_models import (
 from traefik_update_runtime import _compose_command, _docker_inspect, _run
 from traefik_update_storage import atomic_write
 
+OFFICIAL_TRAEFIK_REPOSITORIES = {
+    "traefik",
+    "docker.io/library/traefik",
+    "registry-1.docker.io/library/traefik",
+}
+
 
 def _preflight(config: RunnerConfig, target_version: str) -> Preflight:
     if (
@@ -43,11 +49,7 @@ def _preflight(config: RunnerConfig, target_version: str) -> Preflight:
             "동일 메이저·마이너의 상향 패치 업데이트만 허용합니다"
         )
     repository = current_image.rsplit(":", 1)[0]
-    if repository not in {
-        "traefik",
-        "docker.io/library/traefik",
-        "registry-1.docker.io/library/traefik",
-    }:
+    if repository not in OFFICIAL_TRAEFIK_REPOSITORIES:
         raise UpdateRejectedError("Traefik 공식 이미지 계열만 업데이트할 수 있습니다")
     networks = json.loads(
         _docker_inspect(config, "{{json .NetworkSettings.Networks}}")

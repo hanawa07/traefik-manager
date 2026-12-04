@@ -45,6 +45,14 @@ if [[ "${1:-}" == "inspect" ]]; then
   [[ "${4:-}" == "${TM_TEST_CONTAINER}" ]] || exit 45
   case "${3:-}" in
     '{{.Config.Image}}') cat "${TM_TEST_IMAGE_FILE}" ;;
+    '{{.Image}}')
+      image="$(cat "${TM_TEST_IMAGE_FILE}")"
+      if [[ "${TM_TEST_BAD_RUNNING_IMAGE:-}" == "${image}" ]]; then
+        printf 'sha256:%064d\n' 0
+      else
+        printf '%s' "${image}" | sha256sum | awk '{print "sha256:" $1}'
+      fi
+      ;;
     '{{.Id}}') cat "${TM_TEST_CONTAINER_ID_FILE}" ;;
     '{{.Id}}|{{.Created}}|{{.Config.Image}}')
       printf '%s|2026-08-25T00:00:00Z|%s\n' \
@@ -57,8 +65,13 @@ if [[ "${1:-}" == "inspect" ]]; then
       cat "${TM_TEST_CONTAINER_CONFIG_HASH_FILE}"
       ;;
     '{{json .NetworkSettings.Networks}}') printf '{"%s":{}}\n' "${TM_TEST_NETWORK}" ;;
-    *) awk -F: '{print $NF}' "${TM_TEST_IMAGE_FILE}" ;;
+    *) awk -F '[:@]' '{print $2}' "${TM_TEST_IMAGE_FILE}" ;;
   esac
+  exit 0
+fi
+if [[ "$*" == 'image inspect --format {{.Id}} '* ]]; then
+  [[ "${TM_TEST_MISSING_IMAGE:-}" != "${5}" ]] || exit 46
+  printf '%s' "${5}" | sha256sum | awk '{print "sha256:" $1}'
   exit 0
 fi
 if [[ "${1:-}" == "compose" ]]; then
@@ -75,6 +88,14 @@ if [[ "${1:-}" == "compose" ]]; then
     config)
       if [[ "${1:-}" == "--hash" ]]; then
         printf '%s %s\n' "${TM_TEST_SERVICE}" "$(cat "${TM_TEST_CONTAINER_CONFIG_HASH_FILE}")"
+      elif [[ "$*" == '--format json' ]]; then
+        image="$(awk '/^[[:space:]]*image: traefik:v/ {print $2; exit}' "${compose_files[@]}")"
+        neighbor_image='fixture:unchanged'
+        if [[ "${TM_TEST_WRONG_COMPOSE_FOR:-}" == "${image}" ]]; then
+          neighbor_image='fixture:unexpected'
+        fi
+        printf '{"services":{"%s":{"image":"%s"},"fixture":{"image":"%s"}}}\n' \
+          "${TM_TEST_SERVICE}" "${image}" "${neighbor_image}"
       else
         printf '%s\n' "${TM_TEST_SERVICE}"
       fi
@@ -183,11 +204,13 @@ run_safe_recreate() {
   TM_MANAGER_DEPLOY_STATE_DIR="${state_dir}" \
   TM_TRAEFIK_UPDATE_COMPOSE_DIR="${compose_dir}" \
   TM_TRAEFIK_UPDATE_COMPOSE_FILES="${compose_filenames}" \
+  TM_TRAEFIK_UPDATE_ACME_FILE="${acme_filename}" \
   TM_TRAEFIK_UPDATE_SERVICE="${compose_service}" \
   TM_TRAEFIK_UPDATE_CONTAINER="${traefik_container}" \
   TM_TRAEFIK_UPDATE_NETWORK="${traefik_network}" \
   TM_TRAEFIK_UPDATE_DOCKER_BIN="${fake_docker}" \
   TM_TRAEFIK_UPDATE_CURL_BIN="${fake_curl}" \
+  TM_HOST_OPERATION_ALERT_SCRIPT="${fake_alert}" \
   TM_TRAEFIK_MANAGER_HEALTH_URL="https://manager.example.com/api/health" \
   TM_TRAEFIK_RECREATE_GUARD_SECONDS=0 \
   TM_TEST_IMAGE_FILE="${temporary_dir}/image" \
@@ -352,4 +375,46 @@ grep -Fq 'Anubis 알림 전송 실패' "${state_dir}/traefik-update-runner.json"
 [[ "$(wc -l < "${alert_call_log}")" -eq "$((alert_calls_before + 2))" ]]
 run_runner
 [[ "$(wc -l < "${alert_call_log}")" -eq "$((alert_calls_before + 2))" ]]
+
+pinned_old="traefik:v3.7.16@sha256:$(printf '%064d' 1)"
+pinned_new="traefik:v3.8.0@sha256:$(printf '%064d' 2)"
+overlay="${compose_dir}/${compose_overlay_filename}"
+printf '%s\n' "${pinned_old}" > "${temporary_dir}/image"
+printf '%s\n' 'services:' "  ${compose_service}:" "    image: ${pinned_old}" > "${overlay}"
+rm -- "${state_dir}/traefik-safe-recreate-checkpoint.json"
+run_safe_recreate --checkpoint
+up_count_before="$(grep -c '^up|' "${docker_log}")"
+if TM_TEST_MISSING_IMAGE="${pinned_new}" run_safe_recreate "--target-image=${pinned_new}"; then
+  echo "로컬에 없는 이미지의 적용을 거부하지 않았습니다" >&2
+  exit 1
+fi
+if run_safe_recreate --target-image=traefik:v3.8.0; then
+  echo "digest 없는 이미지의 적용을 거부하지 않았습니다" >&2
+  exit 1
+fi
+[[ "$(grep -c '^up|' "${docker_log}")" -eq "${up_count_before}" ]]
+grep -Fxq "    image: ${pinned_old}" "${overlay}"
+
+if TM_TEST_WRONG_COMPOSE_FOR="${pinned_new}" run_safe_recreate "--target-image=${pinned_new}"; then
+  echo "승인 외 Compose 변경을 거부하지 않았습니다" >&2
+  exit 1
+fi
+[[ "$(grep -c '^up|' "${docker_log}")" -eq "${up_count_before}" ]]
+grep -Fxq "    image: ${pinned_old}" "${overlay}"
+
+if TM_TEST_BAD_RUNNING_IMAGE="${pinned_new}" run_safe_recreate "--target-image=${pinned_new}"; then
+  echo "실행 이미지 ID가 다른데 전환이 성공으로 처리되었습니다" >&2
+  exit 1
+fi
+grep -Fxq "${pinned_old}" "${temporary_dir}/image"
+grep -Fxq "    image: ${pinned_old}" "${overlay}"
+grep -Fq '"status":"rolled_back"' "${state_dir}/traefik-recovery.json"
+tail -n 1 "${state_dir}/traefik-recreations.jsonl" | grep -Fq '"source":"rollback"'
+grep -Fq -- "|-d --force-recreate --no-deps --no-build --pull never ${compose_service}" "${docker_log}"
+
+run_safe_recreate "--target-image=${pinned_new}"
+grep -Fxq "${pinned_new}" "${temporary_dir}/image"
+grep -Fxq "    image: ${pinned_new}" "${overlay}"
+grep -Fq "\"image\":\"${pinned_new}\"" "${state_dir}/traefik-safe-recreate-checkpoint.json"
+grep -Fq -- "|-d --no-deps --no-build --pull never ${compose_service}" "${docker_log}"
 echo "Traefik 안전 업데이트 실행기 self-test 통과"

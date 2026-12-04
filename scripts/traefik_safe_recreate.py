@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from traefik_manual_image import LOCAL_IMAGE_ONLY, ManualImage
 from traefik_recreate_audit import record_managed_recreation, safe_current_container_id
 from traefik_recreate_checkpoint import (
     compose_config_hash,
@@ -15,25 +16,53 @@ from traefik_recreate_checkpoint import (
     restore_runtime_checkpoint,
     save_runtime_checkpoint,
 )
+from traefik_recreate_window import seconds_until_safe_recreate
 from traefik_recovery_state import write_recovery_result
 from traefik_update_models import RunnerConfig, ValidationError, message
 from traefik_update_runtime import _run_compose, _safe_current_version, _validate_runtime
 from traefik_update_storage import write_heartbeat
 
 
-def perform_recreate(config: RunnerConfig, force_recreate: bool, actor: str) -> str:
+def perform_recreate(
+    config: RunnerConfig,
+    force_recreate: bool,
+    actor: str,
+    *,
+    target_image: str | None = None,
+) -> str:
+    if target_image is not None and not config.manager_health_url:
+        raise ValueError("수동 이미지 전환에는 Manager 경유 헬스 검사 주소가 필요합니다")
     current_version = _required_current_version(config)
     _validate_runtime(config, current_version)
+    candidate = (
+        ManualImage.prepare(config, target_image, current_version)
+        if target_image is not None else None
+    )
+    if candidate:
+        _require_runtime_compose_match(config)
     checkpoint = ensure_runtime_checkpoint(config, current_version)
     previous_container_id = safe_current_container_id(config)
+    if candidate and not previous_container_id:
+        raise ValueError("기존 Traefik 컨테이너 ID를 확인할 수 없습니다")
+    current_compose = candidate.backup_and_check(config) if candidate else None
+    if candidate:
+        _require_runtime_compose_match(config)
+        _require_open_window(config)
+    expected_version = candidate.version if candidate else str(checkpoint["version"])
 
     try:
         arguments = ["-d"]
+        if candidate and current_compose is not None:
+            candidate.apply(config, current_compose)
+            _require_open_window(config)
+            arguments.extend(LOCAL_IMAGE_ONLY)
         if force_recreate:
             arguments.append("--force-recreate")
         _run_compose(config, "up", *arguments)
-        _validate_runtime(config, str(checkpoint["version"]))
+        _validate_runtime(config, expected_version)
         _require_runtime_compose_match(config)
+        if candidate:
+            candidate.validate(config)
     except Exception as update_error:
         audit_error = _record_recreation(config, previous_container_id, "manual_safe", actor)
         return _recover(
@@ -43,6 +72,7 @@ def perform_recreate(config: RunnerConfig, force_recreate: bool, actor: str) -> 
             update_error,
             actor,
             audit_error,
+            candidate,
         )
 
     metadata_errors = [
@@ -51,7 +81,7 @@ def perform_recreate(config: RunnerConfig, force_recreate: bool, actor: str) -> 
         if error
     ]
     try:
-        save_runtime_checkpoint(config, str(checkpoint["version"]))
+        save_runtime_checkpoint(config, expected_version)
     except Exception as exc:
         metadata_errors.append(f"Traefik 정상 체크포인트 저장 실패: {message(exc)}")
     if metadata_errors:
@@ -79,6 +109,7 @@ def _recover(
     update_error: Exception,
     actor: str,
     candidate_audit_error: str | None,
+    candidate: ManualImage | None = None,
 ) -> str:
     rollback_container_id = safe_current_container_id(config)
     try:
@@ -88,7 +119,8 @@ def _recover(
             config, str(checkpoint["version"])
         ):
             rollback_container_id = current_container_id
-            _run_compose(config, "up", "-d", "--force-recreate")
+            flags = LOCAL_IMAGE_ONLY if candidate else ()
+            _run_compose(config, "up", "-d", "--force-recreate", *flags)
             _validate_runtime(config, str(checkpoint["version"]))
             _require_runtime_compose_match(config)
             rollback_audit_error = _record_recreation(
@@ -99,6 +131,8 @@ def _recover(
             )
         else:
             rollback_audit_error = None
+        if candidate:
+            candidate.validate(config, rollback=True)
     except Exception as rollback_error:
         _record_recreation(
             config,
@@ -148,6 +182,11 @@ def _runtime_is_valid(config: RunnerConfig, expected_version: str) -> bool:
 def _require_runtime_compose_match(config: RunnerConfig) -> None:
     if current_container_config_hash(config) != compose_config_hash(config):
         raise RuntimeError("실행 중인 Traefik이 현재 Compose 구성과 일치하지 않습니다")
+
+
+def _require_open_window(config: RunnerConfig) -> None:
+    if seconds_until_safe_recreate(guard_seconds=config.recreate_guard_seconds):
+        raise RuntimeError("운영 점검 보호 구간입니다. 구간 종료 후 다시 실행하세요")
 
 
 def _required_current_version(config: RunnerConfig) -> str:
@@ -251,6 +290,7 @@ def main() -> int:
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--force-recreate", action="store_true")
     group.add_argument("--checkpoint", action="store_true")
+    group.add_argument("--target-image", metavar="IMAGE")
     arguments = parser.parse_args()
     try:
         config = _with_default_manager_health_url(RunnerConfig.from_environment())
@@ -263,6 +303,7 @@ def main() -> int:
             config,
             arguments.force_recreate,
             os.environ.get("USER", "host"),
+            target_image=arguments.target_image,
         )
     except Exception as exc:
         print(f"Traefik 안전 재생성 실패: {message(exc)}", file=sys.stderr)
