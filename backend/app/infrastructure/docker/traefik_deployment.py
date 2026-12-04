@@ -107,6 +107,14 @@ def _build_version_delta_check(current_version: str | None, target_version: str 
 
 
 def _build_commands(*, compose: dict, current_image: str | None, target_image: str | None) -> list[dict]:
+    if current_image and "@" in current_image and target_image and target_image != current_image:
+        return [
+            {
+                "label": "목표 이미지 digest 조회",
+                "description": "현재 digest 고정을 유지합니다. 목표 버전의 digest를 확인한 뒤 별도 점검 창에서 전환하세요.",
+                "command": f"docker buildx imagetools inspect {quote(target_image)}",
+            }
+        ]
     working_dir = compose["working_dir"] or "<traefik-compose-dir>"
     service = compose["service"] or "traefik"
     config_files = compose["config_files"] or ["docker-compose.yml"]
@@ -205,16 +213,24 @@ def _extract_version(labels: dict, image: str | None) -> str | None:
     label_version = _string_value(labels.get("org.opencontainers.image.version"))
     if label_version:
         return label_version
-    if image and ":" in image:
-        return image.rsplit(":", 1)[1]
-    return None
+    return _split_image_tag(image)[1] if image else None
 
 
 def _build_target_image(current_image: str | None, target_version: str | None) -> str | None:
     if not current_image or not target_version:
         return None
-    repository = current_image.rsplit(":", 1)[0] if ":" in current_image else current_image
+    repository, current_tag = _split_image_tag(current_image)
+    if current_tag == target_version:
+        return current_image
     return f"{repository}:{target_version}"
+
+
+def _split_image_tag(image: str) -> tuple[str, str | None]:
+    tagged_name = image.split("@", 1)[0]
+    if ":" not in tagged_name.rsplit("/", 1)[-1]:
+        return tagged_name, None
+    name, tag = tagged_name.rsplit(":", 1)
+    return name, tag
 
 
 def _is_update_available(current_version: str | None, target_version: str | None) -> bool | None:

@@ -139,9 +139,13 @@ class Preflight:
 
 
 def version_from_image(image: str) -> str:
-    if ":" not in image:
+    tagged_name, separator, digest = image.partition("@")
+    if separator and not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+        raise UpdateRejectedError("현재 Traefik 이미지 digest가 올바르지 않습니다")
+    image_name = tagged_name.rsplit("/", 1)[-1]
+    if ":" not in image_name:
         raise UpdateRejectedError("현재 Traefik 이미지 버전을 확인할 수 없습니다")
-    version = image.rsplit(":", 1)[1]
+    version = image_name.rsplit(":", 1)[1]
     if not VERSION_PATTERN.fullmatch(version):
         raise UpdateRejectedError("현재 Traefik 이미지가 고정된 버전 태그가 아닙니다")
     return version

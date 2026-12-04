@@ -12,11 +12,13 @@ sys.path.insert(0, str(SCRIPT_DIR))
 
 import traefik_recreate_checkpoint as checkpoint  # noqa: E402
 import traefik_safe_recreate as safe_recreate  # noqa: E402
+import traefik_update_preflight as preflight  # noqa: E402
 import traefik_update_runtime as runtime  # noqa: E402
-from traefik_update_models import RunnerConfig, ValidationError  # noqa: E402
+from traefik_update_models import RunnerConfig, UpdateRejectedError, ValidationError  # noqa: E402
 
 VERSION = "v3.7.11"
 IMAGE = f"traefik:{VERSION}"
+PINNED_IMAGE = f"{IMAGE}@sha256:{'b' * 64}"
 CONFIG_HASH = "a" * 64
 
 
@@ -50,9 +52,12 @@ class CheckpointTests(unittest.TestCase):
     def test_checkpoint_round_trip_and_tamper_rejection(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             config = make_config(Path(temporary))
+            compose_file = config.compose_files[0]
+            original_compose = compose_file.read_text().replace(IMAGE, PINNED_IMAGE)
+            compose_file.write_text(original_compose, encoding="utf-8")
 
             def inspect(_config: RunnerConfig, template: str) -> str:
-                return IMAGE if template == "{{.Config.Image}}" else CONFIG_HASH
+                return PINNED_IMAGE if template == "{{.Config.Image}}" else CONFIG_HASH
 
             with (
                 patch.object(checkpoint, "_docker_inspect", side_effect=inspect),
@@ -70,12 +75,19 @@ class CheckpointTests(unittest.TestCase):
                 self.assertIsNotNone(saved)
                 config.compose_files[0].write_text("broken\n", encoding="utf-8")
                 checkpoint.restore_runtime_checkpoint(config, saved or {})
-                self.assertIn("traefik:v3.7.11", config.compose_files[0].read_text())
+                self.assertEqual(config.compose_files[0].read_text(), original_compose)
                 checkpoint_root = config.state_dir / "traefik-safe-recreate-checkpoints"
                 backup = next(checkpoint_root.rglob("*.yml"))
                 backup.write_text("tampered\n", encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "변경되었습니다"):
                     checkpoint.load_runtime_checkpoint(config)
+
+    def test_automatic_patch_does_not_remove_current_pin(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            config = make_config(Path(temporary))
+            with patch.object(preflight, "_docker_inspect", return_value=PINNED_IMAGE):
+                with self.assertRaisesRegex(UpdateRejectedError, "digest"):
+                    preflight._preflight(config, "v3.7.12")
 
     def test_checkpoint_bootstrap_rejects_changed_compose(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

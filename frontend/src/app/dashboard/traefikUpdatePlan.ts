@@ -18,6 +18,7 @@ export interface TraefikUpdatePlan {
   checks: string[];
   commands: TraefikUpdateCommand[];
   canApply: boolean;
+  digestPinned: boolean;
   applyBlockedReason: string | null;
   composeWorkingDir: string | null;
   currentImage: string | null;
@@ -36,6 +37,7 @@ export function buildTraefikUpdatePlan(
   const risk = getUpdateRisk(currentVersion, latestVersion);
   const securityUpdate = health.latest_release_has_security_fixes === true;
   const securityAdvisories = health.latest_release_security_advisories || [];
+  const digestPinned = deployment?.current_image?.includes("@") === true;
   const dynamicChecks = deployment?.checks.map((check) => `${check.label}: ${check.message}`);
   const dynamicCommands = deployment?.commands;
   const checks = dynamicChecks?.length ? dynamicChecks : [
@@ -84,12 +86,15 @@ export function buildTraefikUpdatePlan(
         command: "docker compose logs -f --tail=100 traefik",
       },
     ],
-    canApply: deployment?.can_apply ?? false,
+    canApply: !digestPinned && (deployment?.can_apply ?? false),
+    digestPinned,
     applyBlockedReason: deployment?.apply_blocked_reason || null,
     composeWorkingDir: deployment?.compose_working_dir || null,
     currentImage: deployment?.current_image || null,
     targetImage: deployment?.target_image || null,
-    rollbackNote: dynamicCommands?.length
+    rollbackNote: digestPinned
+      ? "전환 전에 현재 이미지 digest와 정상 Compose 체크포인트를 보존하세요."
+      : dynamicCommands?.length
       ? "문제가 생기면 Compose 파일의 Traefik image 태그를 업데이트 전 값으로 되돌린 뒤 위의 `업데이트 적용` 명령을 다시 실행합니다."
       : "문제가 생기면 Compose 파일의 Traefik image 태그를 업데이트 전 값으로 되돌린 뒤 안전 재생성 스크립트를 다시 실행합니다.",
   };

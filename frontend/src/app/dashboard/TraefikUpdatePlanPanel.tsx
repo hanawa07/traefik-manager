@@ -29,9 +29,10 @@ export function TraefikUpdatePlanPanel({
   if (!plan) return null;
   const canRequest = canManage
     && plan.risk === "low"
+    && !plan.digestPinned
     && operations?.runner.available === true
     && !operations.pending_request;
-  const requestBlockedReason = getRequestBlockedReason(plan.risk, operations);
+  const requestBlockedReason = getRequestBlockedReason(plan.risk, plan.digestPinned, operations);
 
   const copyCommand = async (label: string, command: string) => {
     await navigator.clipboard.writeText(command);
@@ -175,9 +176,11 @@ function getRiskClassName(risk: TraefikUpdateRisk, securityUpdate: boolean) {
 
 function getRequestBlockedReason(
   risk: TraefikUpdateRisk,
+  digestPinned: boolean,
   operations?: TraefikUpdateOperations,
 ) {
   if (risk !== "low") return "안전 자동 요청은 동일 메이저·마이너의 패치 업데이트만 지원합니다.";
+  if (digestPinned) return "현재 digest 고정을 유지하기 위해 자동 업데이트 요청을 제한합니다.";
   if (operations?.pending_request) return "이미 처리 중인 Traefik 업데이트 요청이 있습니다.";
   if (!operations) return "호스트 업데이트 실행기 상태를 확인하는 중입니다.";
   if (!operations.runner.available) return operations.runner.message;

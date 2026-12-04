@@ -45,6 +45,16 @@ assert.match(dynamicPlan.rollbackNote, /위의 `업데이트 적용` 명령/);
 assert.doesNotMatch(dynamicPlan.rollbackNote, /docker compose up -d traefik/);
 assert.match(dynamicPlan.commands[0].command, /run-traefik-recreate-safely\.sh/);
 
+const pinnedPlan = buildTraefikUpdatePlan(health, {
+  ...deployment,
+  current_image: `traefik:v3.7.10@sha256:${"a".repeat(64)}`,
+  can_apply: true,
+});
+assert.equal(pinnedPlan.digestPinned, true);
+assert.equal(pinnedPlan.canApply, false);
+assert.match(pinnedPlan.rollbackNote, /체크포인트/);
+assert.doesNotMatch(pinnedPlan.rollbackNote, /업데이트 적용/);
+
 const fallbackPlan = buildTraefikUpdatePlan(health);
 assert.ok(fallbackPlan);
 assert.doesNotMatch(fallbackPlan.rollbackNote, /docker compose up -d traefik/);

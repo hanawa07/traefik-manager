@@ -144,6 +144,25 @@ async def test_traefik_deployment_commands_support_multiple_custom_compose_files
     assert commands["이미지 태그 변경"].count("'/srv/traefik stack/compose.") == 4
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("repository", ["traefik", "registry.example.com:5000/traefik"])
+async def test_digest_pinned_update_shows_tag_and_read_only_digest_lookup(repository):
+    current_image = f"{repository}:v3.7.16@sha256:{'a' * 64}"
+    inspector = TraefikDeploymentInspector(_DockerClient({"Config": {"Image": current_image, "Labels": {}}}))
+
+    result = await inspector.get_status(latest_version="v3.8.0")
+
+    assert result["current_version"] == "v3.7.16"
+    assert result["current_image"] == current_image
+    assert result["target_image"] == f"{repository}:v3.8.0"
+    assert result["update_available"] is True
+    assert [item["command"] for item in result["commands"]] == [
+        f"docker buildx imagetools inspect {repository}:v3.8.0"
+    ]
+    unchanged = await inspector.get_status(latest_version="v3.7.16")
+    assert unchanged["target_image"] == current_image
+
+
 class _DockerClient:
     enabled = True
 

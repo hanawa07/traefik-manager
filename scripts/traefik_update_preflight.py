@@ -32,6 +32,8 @@ def _preflight(config: RunnerConfig, target_version: str) -> Preflight:
         raise UpdateRejectedError("ACME 저장소가 비어 있습니다")
 
     current_image = _docker_inspect(config, "{{.Config.Image}}")
+    if "@" in current_image:
+        raise UpdateRejectedError("digest 고정 이미지는 자동 업데이트를 지원하지 않습니다")
     current_version = version_from_image(current_image)
     if current_version != target_version and not is_forward_patch(
         current_version,
