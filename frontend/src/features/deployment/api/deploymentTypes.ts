@@ -69,6 +69,7 @@ export interface ManagerHttpDeploymentCorrelation {
 }
 
 export interface ManagerHttpRequestLogStorage {
+  write_failed?: boolean;
   source: "persistent" | "docker" | "unavailable";
   size_bytes: number;
   capacity_bytes: number;

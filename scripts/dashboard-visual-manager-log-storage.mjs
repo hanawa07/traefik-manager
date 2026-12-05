@@ -26,11 +26,13 @@ export async function checkManagerHttpLogStorageWarnings({ cdp, timeoutMs }) {
     fixture: buildFixture(response.data, 6, {
       ...response.data.log_storage,
       source: "persistent",
+      write_failed: false,
       size_bytes: 800,
       capacity_bytes: 1_000,
     }),
-    expectedKind: "capacity",
-    expectedText: "영속 로그 용량이 80% 이상입니다",
+    expectedKind: "none",
+    expectedInfo: "capacity",
+    expectedText: "순환 보관 안내",
     timeoutMs,
     windowHours: "6",
   });
@@ -39,6 +41,7 @@ export async function checkManagerHttpLogStorageWarnings({ cdp, timeoutMs }) {
     fixture: buildFixture(response.data, 12, {
       ...response.data.log_storage,
       source: "docker",
+      write_failed: false,
       size_bytes: 200,
       capacity_bytes: 1_000,
     }),
@@ -47,7 +50,6 @@ export async function checkManagerHttpLogStorageWarnings({ cdp, timeoutMs }) {
     timeoutMs,
     windowHours: "12",
   });
-
   await setWindowValue(cdp, "24");
   await waitForCondition(
     cdp,
@@ -69,6 +71,7 @@ function buildFixture(summary, windowHours, storage) {
 async function showWarningFixture({
   cdp,
   expectedKind,
+  expectedInfo = "none",
   expectedText,
   fixture,
   timeoutMs,
@@ -94,13 +97,13 @@ async function showWarningFixture({
     });
     await waitForCondition(
       cdp,
-      `document.querySelector('[data-testid="manager-http-log-storage"]')?.getAttribute('data-log-warning') === ${JSON.stringify(expectedKind)}`,
+      `document.querySelector('[data-testid="manager-http-error-trend"]')?.getAttribute('data-http-error-window-hours') === ${JSON.stringify(windowHours)} && document.querySelector('[data-testid="manager-http-log-storage"]')?.getAttribute('data-log-warning') === ${JSON.stringify(expectedKind)} && document.querySelector('[data-testid="manager-http-log-storage"]')?.getAttribute('data-log-info') === ${JSON.stringify(expectedInfo)}`,
       timeoutMs,
       `Manager API 로그 보관 ${expectedKind} 경고가 표시되지 않았습니다`,
     );
     const warningText = await evaluate(
       cdp,
-      `document.querySelector('[data-testid="manager-http-log-storage-warning"]')?.textContent || ''`,
+      `document.querySelector('[data-testid="manager-http-log-storage-${expectedInfo === "capacity" ? "info" : "warning"}"]')?.textContent || ''`,
     );
     assert.match(warningText, new RegExp(expectedText));
     const auditHref = await evaluate(

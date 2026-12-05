@@ -61,6 +61,8 @@ export async function checkManagerHttpErrorTrend({ cdp, timeoutMs = 15_000 }) {
         source: logStorage.getAttribute('data-log-source'),
         text: logStorage.textContent || '',
         warning: logStorage.getAttribute('data-log-warning'),
+        info: logStorage.getAttribute('data-log-info'),
+        writeFailed: logStorage.getAttribute('data-log-write-failed'),
       } : null,
       text: card.textContent || '',
     } : null;
@@ -163,14 +165,18 @@ export async function checkManagerHttpErrorTrend({ cdp, timeoutMs = 15_000 }) {
   assert.match(snapshot.logStorage.text, /사용량.*회전 파일/, "Manager API 요청 로그 상태 설명이 없습니다");
   assert.equal(
     snapshot.logStorage.warning,
-    snapshot.logStorage.source === "docker"
-      ? "docker"
-      : snapshot.logStorage.source === "persistent" &&
-          snapshot.logStorage.capacityBytes > 0 &&
-          snapshot.logStorage.sizeBytes / snapshot.logStorage.capacityBytes >= 0.8
-        ? "capacity"
-        : "none",
+    snapshot.logStorage.writeFailed === "true"
+      ? "write_failed"
+      : snapshot.logStorage.source === "persistent" ? "none" : snapshot.logStorage.source,
     "Manager API 요청 로그 경고 상태가 현재 보관 상태와 다릅니다",
+  );
+  assert.equal(
+    snapshot.logStorage.info,
+    snapshot.logStorage.source === "persistent" && snapshot.logStorage.writeFailed !== "true" &&
+      snapshot.logStorage.capacityBytes > 0 &&
+      snapshot.logStorage.sizeBytes / snapshot.logStorage.capacityBytes >= 0.8
+      ? "capacity" : "none",
+    "Manager API 요청 로그 순환 보관 안내가 현재 보관 상태와 다릅니다",
   );
   assert.ok(
     Number.isInteger(snapshot.sampleCoverage) &&
