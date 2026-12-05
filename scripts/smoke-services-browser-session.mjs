@@ -54,7 +54,7 @@ process.env.TM_SMOKE_STARTED_AT ||= new Date().toISOString();
 main().catch(async (error) => {
   const message = String(error?.message || "알 수 없는 오류");
   await writeSmokeAlertDetail(message).catch(() => undefined);
-  console.error(`서비스 브라우저 스모크 실패: ${message}`);
+  console.error(`서비스 브라우저 스모크 실패: ${error?.stack || message}`);
   process.exit(1);
 });
 

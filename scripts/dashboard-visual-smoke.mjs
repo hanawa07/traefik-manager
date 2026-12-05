@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { runAuditNavigationSelfTest } from "./audit-navigation-self-test.mjs";
 
 import { runAuditBulkOperationFixtureSelfTest } from "./dashboard-visual-audit-bulk-operation-fixture.mjs";
 import { checkAuditBulkOperationFixture } from "./dashboard-visual-audit-bulk-operations.mjs";
@@ -159,6 +160,7 @@ export async function runDashboardVisualSmoke({ artifactDir, baseUrl, capabiliti
 }
 
 export async function runDashboardVisualSmokeSelfTest() {
+  await runAuditNavigationSelfTest();
   await runDashboardVisualRuntimeSelfTest();
   runSmokeStatisticsHistoryAssertionsSelfTest();
   runAdminSessionSelfTest();

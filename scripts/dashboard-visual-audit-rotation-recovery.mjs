@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { evaluate, waitForCondition } from "./dashboard-visual-runtime.mjs";
+import { evaluate, navigateAndWait, waitForCondition } from "./dashboard-visual-runtime.mjs";
 
 export async function checkAuditRotationExportRecovery({ cdp, timeoutMs }) {
   const expectedLatestFailure = await evaluate(cdp, `(async () => {
@@ -138,7 +138,7 @@ export async function checkAuditRotationExportRecovery({ cdp, timeoutMs }) {
   assert.equal(latestResult.startDate, latestRecovery.latestDate, "최근 결과 시작일이 다릅니다");
   assert.equal(latestResult.endDate, latestRecovery.latestDate, "최근 결과 종료일이 다릅니다");
   if (expectedLatestFailure) {
-    await cdp.send("Page.navigate", { url: latestRecovery.latestFailureListHref });
+    await navigateAndWait(cdp, latestRecovery.latestFailureListHref, timeoutMs);
     await waitForCondition(
       cdp,
       `document.querySelector('[data-audit-filter="smoke_rotation_failed"]')?.getAttribute('aria-pressed') === 'true' &&
