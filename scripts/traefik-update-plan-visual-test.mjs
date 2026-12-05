@@ -86,9 +86,42 @@ try {
         assert.equal(command.overflow, "auto", `${label}: 명령 내부 스크롤 비활성`);
         assert.ok(command.right <= width + 1, `${label}: 명령 카드가 화면을 벗어났습니다`);
       }
+      const history = await evaluate(cdp, `(async () => {
+        const details = document.querySelector('[data-manager-deployment-history]');
+        const initiallyClosed = !details.open;
+        const initialCount = details.querySelectorAll('[data-deployment-status]').length;
+        details.querySelector('summary').click();
+        details.querySelector('[data-manager-history-show-all]').click();
+        await new Promise(resolve => setTimeout(resolve, 50));
+        const rows = [...details.querySelectorAll('[data-deployment-status]')];
+        const result = {
+          initiallyClosed, initialCount, total: rows.length,
+          title: details.querySelector('summary').textContent,
+          statuses: [...new Set(rows.map(row => row.dataset.deploymentStatus))],
+          failures: details.querySelectorAll('[data-deployment-failure-detail]').length,
+          overflow: details.scrollWidth > details.clientWidth + 1,
+          obsolete: details.querySelectorAll('[data-deployment-duration], [data-deployment-stage-summary]').length,
+          text: details.innerText,
+        };
+        details.querySelector('[data-manager-history-show-all]').click();
+        await new Promise(resolve => setTimeout(resolve, 50));
+        result.restoredCount = details.querySelectorAll('[data-deployment-status]').length;
+        details.querySelector('summary').click();
+        return result;
+      })()`);
+      assert.equal(history.initiallyClosed, true, label);
+      assert.equal(history.initialCount, 10, label);
+      assert.match(history.title, /13건/, `${label}: 보관 이력 중복`);
+      assert.equal(history.total, 13, label);
+      assert.equal(history.restoredCount, 10, label);
+      assert.equal(history.statuses.length, 4, `${label}: 업데이트 결과 누락`);
+      assert.equal(history.failures, 9, `${label}: 실패 원인 누락`);
+      assert.equal(history.overflow, false, label);
+      assert.equal(history.obsolete, 0, label);
+      assert.doesNotMatch(history.text, /P95|병목|소요|999999/, label);
     }
   }
-  console.log("Traefik 업데이트 카드 긴 이미지·경로 4개 너비·라이트/다크 시각 검사 통과");
+  console.log("업데이트 카드 긴 값·Manager 간소화 이력 4개 너비·라이트/다크 시각 검사 통과");
 } finally {
   await chrome?.close();
   server.kill("SIGTERM");

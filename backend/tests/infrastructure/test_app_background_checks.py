@@ -98,6 +98,5 @@ async def test_manager_checks_continue_after_individual_failure(monkeypatch) -> 
         "http",
         "storage",
         "latency",
-        "bottleneck",
         "encoded-paths",
     ]

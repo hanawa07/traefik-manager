@@ -12,8 +12,7 @@ import {
   runAuditMonitoringSelfTest,
 } from "./dashboard-visual-audit-monitoring.mjs";
 import { checkAuditSecuritySettingChanges } from "./dashboard-visual-audit-security-setting-changes.mjs";
-import { checkDeploymentBottleneckSettingsPreview } from "./dashboard-visual-deployment-bottleneck-settings.mjs";
-import { checkOptionalDeploymentBottleneckCleanupCancel, runDeploymentBottleneckCleanupSelfTest } from "./dashboard-visual-deployment-bottleneck-cleanup.mjs";
+import { useOptionalAdminSession, runAdminSessionSelfTest } from "./dashboard-visual-admin-session.mjs";
 import { checkCertificateDrawer, checkMobileSidebar, checkOptionalAdminModal } from "./dashboard-visual-interactions.mjs";
 import { runMaintenanceScheduleFixtureSelfTest } from "./dashboard-visual-maintenance-fixture.mjs";
 import { checkMaintenanceScheduleFixture } from "./dashboard-visual-maintenance-schedule.mjs";
@@ -65,7 +64,7 @@ export async function runDashboardVisualSmoke({ artifactDir, baseUrl, capabiliti
           await checkManagerHttpErrorTrend({ cdp, timeoutMs });
           labels.push(`${profile.label} Manager file-provider 라우터·499 분리`);
           const deploymentHistory = await checkManagerDeploymentHistory({ cdp, timeoutMs });
-          if (deploymentHistory) labels.push(`${profile.label} 배포 이력 결과 건수·필터 알림·사용자 지정 파일명`);
+          if (deploymentHistory) labels.push(`${profile.label} Manager 업데이트 이력 기본 접힘·성공·실패·롤백 보존`);
           if (!profile.mobile && await checkTraefikUpdateHistory({ cdp, timeoutMs })) labels.push(`${profile.label} Traefik 업데이트 요청자·재시도 필터 복원·감사 링크·JSON·CSV`);
           const opened = await checkMobileSidebar({ artifactDir, cdp, profile, timeoutMs });
           if (opened) labels.push(`${profile.label} 사이드바`);
@@ -118,12 +117,7 @@ export async function runDashboardVisualSmoke({ artifactDir, baseUrl, capabiliti
             timeoutMs,
           });
           labels.push(`${profile.label} 자동 재시도 지연 설정${retryDelayEditable ? "·편집 범위" : ""}`);
-          const bottleneckPreviewed = await checkDeploymentBottleneckSettingsPreview({
-            canManageSettings: capabilities.canManage,
-            cdp,
-            timeoutMs,
-          });
-          if (bottleneckPreviewed) labels.push(`${profile.label} 배포 병목 호스트 적용값 비교`);
+          assert.equal(await evaluate(cdp, `Boolean(document.querySelector('[data-testid="deployment-bottleneck-settings-card"]'))`), false, "폐지된 배포 병목 설정이 남아 있습니다");
           const opened = await checkOptionalAdminModal({
             artifactDir,
             canManageUsers: capabilities.canManage,
@@ -140,17 +134,16 @@ export async function runDashboardVisualSmoke({ artifactDir, baseUrl, capabiliti
   await checkListRequestRecovery({ baseUrl, cdp, timeoutMs });
   labels.push("서비스·미들웨어·리다이렉트·인증서 API 404 표시·재시도 복구");
   labels.push("Docker 정상 표시", "Artifact 필터 건수·정렬·URL 공유·복사 성공 초기화·실패 fallback·새로고침 유지");
-  const cleanupCancelChecked = await checkOptionalDeploymentBottleneckCleanupCancel({
+  const adminChecked = await useOptionalAdminSession({
     baseUrl,
     cdp,
     timeoutMs,
   });
-  if (cleanupCancelChecked) labels.push("관리자 병목 이벤트 정리 확인·취소");
   const maintenanceChecked = await checkMaintenanceScheduleFixture({
-    canManage: cleanupCancelChecked, cdp, timeoutMs,
+    canManage: adminChecked, cdp, timeoutMs,
   });
   const bulkOperationChecked = await checkAuditBulkOperationFixture({
-    canManage: cleanupCancelChecked, cdp, timeoutMs,
+    canManage: adminChecked, cdp, timeoutMs,
   });
   if (maintenanceChecked && bulkOperationChecked) labels.push("관리자 점검 일정·일괄 작업 비파괴 fixture");
   await cdp.send("Network.clearBrowserCookies");
@@ -162,13 +155,13 @@ export async function runDashboardVisualSmoke({ artifactDir, baseUrl, capabiliti
     );
   }
   labels.push("로그인 2개 화면");
-  return { adminChecked: cleanupCancelChecked, labels };
+  return { adminChecked, labels };
 }
 
 export async function runDashboardVisualSmokeSelfTest() {
   await runDashboardVisualRuntimeSelfTest();
   runSmokeStatisticsHistoryAssertionsSelfTest();
-  runDeploymentBottleneckCleanupSelfTest();
+  runAdminSessionSelfTest();
   runMaintenanceScheduleFixtureSelfTest();
   runAuditBulkOperationFixtureSelfTest();
   runAuditFilterControlsSelfTest();
@@ -209,11 +202,7 @@ export async function runDashboardVisualSmokeSelfTest() {
   assert.ok(!settingsRoute.requiredMarkers.includes("실패 분류 정보 보관"));
   assert.ok(settingsRoute.requiredMarkers.includes("감사 로그 보존"));
   assert.ok(settingsRoute.requiredMarkers.includes("Manager API 오류 감지"));
-  assert.ok(settingsRoute.requiredMarkers.includes("배포 병목 운영 알림"));
-  assert.ok(settingsRoute.requiredMarkers.includes("이벤트 보관 기간"));
-  assert.ok(settingsRoute.requiredMarkers.includes("현재 보관"));
-  assert.ok(settingsRoute.requiredMarkers.includes("호스트 현재 적용"));
-  assert.ok(settingsRoute.requiredMarkers.includes("적용 출처"));
+  assert.ok(!settingsRoute.requiredMarkers.includes("배포 병목 운영 알림"));
   runDashboardVisualPageChecksSelfTest();
 }
 

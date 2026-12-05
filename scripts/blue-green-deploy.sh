@@ -22,8 +22,6 @@ readonly TCG_CONTINUITY_URL="${TM_BLUE_GREEN_TCG_CONTINUITY_URL:-https://tcg.liz
 readonly HISTORY_MAX_ENTRIES="${TM_DEPLOY_HISTORY_MAX_ENTRIES:-200}"
 readonly HISTORY_RETAIN_ENTRIES="${TM_DEPLOY_HISTORY_RETAIN_ENTRIES:-100}"
 readonly HISTORY_DAILY_RETAIN_ENTRIES="${TM_DEPLOY_HISTORY_DAILY_RETAIN_ENTRIES:-365}"
-# shellcheck source=scripts/manager-deployment-stage-timing.sh
-source "${SCRIPT_DIR}/manager-deployment-stage-timing.sh"
 # shellcheck source=scripts/manager-blue-green-runtime.sh
 source "${SCRIPT_DIR}/manager-blue-green-runtime.sh"
 # shellcheck source=scripts/manager-blue-green-recovery.sh
@@ -116,32 +114,31 @@ export TRAEFIK_MANAGER_GIT_SHA="${revision}"
 export TRAEFIK_MANAGER_BUILD_DATE="${build_date}"
 
 echo "Manager blue-green 배포: ${previous_slot} -> ${candidate_slot} (${version}, ${revision:0:12})"
-manager_deployment_stage_start prepare
+deployment_stage="prepare"
 ensure_runtime_support
-manager_deployment_stage_start build
+deployment_stage="build"
 compose build "backend-${candidate_slot}" "frontend-${candidate_slot}"
-manager_deployment_stage_start migration_preflight
+deployment_stage="migration_preflight"
 run_migration_preflight "${candidate_slot}"
-manager_deployment_stage_start candidate_health
+deployment_stage="candidate_health"
 start_candidate "${candidate_slot}"
-manager_deployment_stage_start route_switch
+deployment_stage="route_switch"
 start_probe
 switched=1
 render_route "${candidate_upstream}"
 wait_traefik_route "$(backend_for_slot "${candidate_slot}")" "${candidate_upstream}"
-manager_deployment_stage_start leader_handover
+deployment_stage="leader_handover"
 sleep "${DRAIN_SECONDS}"
 docker stop --time 15 "$(backend_for_slot "${previous_slot}")" >/dev/null
 wait_background_leader_ready "$(backend_for_slot "${candidate_slot}")" "${candidate_slot}"
-manager_deployment_stage_start public_probe
+deployment_stage="public_probe"
 probe_health_url "${health_url}" >/dev/null
 probe_public_continuity "${TCG_CONTINUITY_URL}"
 sleep 1
 stop_probe
 "${PROBE_SCRIPT}" assert "${probe_file}" 5
-manager_deployment_stage_start state_write
+deployment_stage="state_write"
 write_state "${candidate_slot}" "${revision}" "${version}"
-manager_deployment_stage_finish
 docker stop --time 15 "$(frontend_for_slot "${previous_slot}")" >/dev/null
 record_deployment_history success "${candidate_slot}" 0
 trap - EXIT

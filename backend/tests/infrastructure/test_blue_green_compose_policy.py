@@ -27,7 +27,10 @@ def test_candidate_backends_join_proxy_network_only_after_health_checks():
     assert "--alias traefik-manager-backend" in runtime_script
     assert 'history_status="rollback_failed"' in recovery_script
     assert 'notify_rollback_failure "${history_active_slot}"' in recovery_script
-    assert 'manager-deployment-bottleneck-alert.sh" "${HISTORY_FILE}"' in recovery_script
+    assert "manager-deployment-bottleneck-alert.sh" not in recovery_script
+    assert "manager-deployment-stage-timing.sh" not in deploy_script
+    assert "manager_deployment_stage_start" not in deploy_script
+    assert "manager_deployment_stage_finish" not in recovery_script
 
 
 def test_manager_self_route_supports_tailnet_cutover() -> None:

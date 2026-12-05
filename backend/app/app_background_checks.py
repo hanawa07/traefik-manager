@@ -116,9 +116,6 @@ async def certificate_alert_loop() -> None:
 
 
 async def check_manager_health_once() -> None:
-    from app.infrastructure.docker.manager_deployment_bottleneck_storage_monitor import (
-        check_manager_deployment_bottleneck_storage_once,
-    )
     from app.infrastructure.docker.manager_health_monitor import (
         check_manager_health_once as check_once,
     )
@@ -146,10 +143,6 @@ async def check_manager_health_once() -> None:
         (
             check_manager_settings_history_latency_once,
             "설정 이력 API p95 점검 실패 (다음 주기에 재시도)",
-        ),
-        (
-            check_manager_deployment_bottleneck_storage_once,
-            "Manager 배포 병목 이벤트 보관 상태 점검 실패 (다음 주기에 재시도)",
         ),
         (
             check_encoded_path_blocks_once,

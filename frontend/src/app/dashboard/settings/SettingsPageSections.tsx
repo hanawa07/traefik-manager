@@ -4,7 +4,6 @@ import { BackupRestoreSettingsCard } from "@/features/settings/components/Backup
 import { AuditRetentionSettingsCard } from "@/features/settings/components/AuditRetentionSettingsCard";
 import { CertificateDiagnosticsSettingsCard } from "@/features/settings/components/CertificateDiagnosticsSettingsCard";
 import { CloudflareDnsSettingsCard } from "@/features/settings/components/CloudflareDnsSettingsCard";
-import { DeploymentBottleneckSettingsCard } from "@/features/settings/components/DeploymentBottleneckSettingsCard";
 import { LoginDefenseSettingsCard } from "@/features/settings/components/LoginDefenseSettingsCard";
 import { SecurityAlertSettingsCard } from "@/features/settings/components/SecurityAlertSettingsCard";
 import { SmokeRotationStatusCard } from "@/features/settings/components/SmokeRotationStatusCard";
@@ -19,7 +18,6 @@ interface SettingsPageSectionsProps {
   timeDisplay: ComponentProps<typeof TimeDisplaySettingsCard>;
   auditRetention: ComponentProps<typeof AuditRetentionSettingsCard>;
   certificateDiagnostics: ComponentProps<typeof CertificateDiagnosticsSettingsCard>;
-  deploymentBottleneck: ComponentProps<typeof DeploymentBottleneckSettingsCard>;
   upstreamSecurity: ComponentProps<typeof UpstreamSecuritySettingsCard>;
   loginDefense: ComponentProps<typeof LoginDefenseSettingsCard>;
   securityAlert: ComponentProps<typeof SecurityAlertSettingsCard>;
@@ -66,7 +64,6 @@ export function SettingsPageSections({
   timeDisplay,
   auditRetention,
   certificateDiagnostics,
-  deploymentBottleneck,
   upstreamSecurity,
   loginDefense,
   securityAlert,
@@ -93,7 +90,6 @@ export function SettingsPageSections({
 
       <SettingsSectionGroup sectionKey="operations" title="운영">
         <CertificateDiagnosticsSettingsCard {...certificateDiagnostics} />
-        <DeploymentBottleneckSettingsCard {...deploymentBottleneck} />
         <SmokeRotationStatusCard {...smokeRotation} />
         <CloudflareDnsSettingsCard {...cloudflareDns} />
       </SettingsSectionGroup>

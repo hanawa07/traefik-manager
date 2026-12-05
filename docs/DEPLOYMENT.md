@@ -1,5 +1,9 @@
 # 배포 가이드
 
+> 2026-12-05: Manager 자체 업데이트 UI는 [간소화 정책](MANAGER_UPDATE_SIMPLIFICATION.md)을
+> 적용합니다. 아래의 과거 상세 시간 통계·병목 알림 설명은 보관 자료이며 현재 화면과
+> 자동 배포에서는 사용하지 않습니다. 안전 전환과 실패 자동 롤백은 그대로 유지합니다.
+
 ## Traefik Manager compose
 
 - `frontend`는 기본적으로 `https://<FRONTEND_DOMAIN>`에 공개되며, `TRAEFIK_MANAGER_PUBLIC_ROUTER_ENABLED=false`이면 공개 라우터를 생성하지 않습니다.

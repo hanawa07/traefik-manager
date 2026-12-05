@@ -74,6 +74,5 @@ run_blue_green_deploy_self_test() {
   ! is_current_deployment_active blue "${test_version}" "${test_revision}" "${state_file}"
   unset -f docker
   "${HISTORY_SCRIPT}" --self-test >/dev/null
-  manager_deployment_stage_timing_self_test
   echo "Manager blue-green 배포 self-test 통과"
 }

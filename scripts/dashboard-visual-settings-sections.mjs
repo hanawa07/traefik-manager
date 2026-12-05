@@ -16,7 +16,7 @@ const SETTINGS_SECTIONS = [
   {
     key: "operations",
     title: "운영",
-    cards: ["인증서 진단", "배포 병목 운영 알림", "운영 로그인·화면 점검", "Cloudflare DNS 자동 연동"],
+    cards: ["인증서 진단", "운영 로그인·화면 점검", "Cloudflare DNS 자동 연동"],
   },
   {
     key: "data",
@@ -118,8 +118,8 @@ export function runSettingsSectionStructureSelfTest() {
   const admin = buildExpectedSettingsSections(true);
   const viewer = buildExpectedSettingsSections(false);
   assert.deepEqual(admin.map(({ key }) => key), ["basic", "security", "operations", "data"]);
-  assert.equal(admin.flatMap(({ cards }) => cards).length, 13);
-  assert.equal(viewer.flatMap(({ cards }) => cards).length, 12);
+  assert.equal(admin.flatMap(({ cards }) => cards).length, 12);
+  assert.equal(viewer.flatMap(({ cards }) => cards).length, 11);
   assert.ok(admin[1].cards.includes("사용자 관리"));
   assert.ok(!viewer[1].cards.includes("사용자 관리"));
   assert.deepEqual(

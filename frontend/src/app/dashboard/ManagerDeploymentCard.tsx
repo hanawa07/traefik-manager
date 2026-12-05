@@ -1,7 +1,6 @@
 import { PackageCheck, RefreshCw } from "lucide-react";
 
 import type { DeploymentInfo } from "@/features/deployment/api/deploymentApi";
-import { formatDateTime } from "@/shared/lib/dateTimeFormat";
 
 import { buildDeploymentComponentConsistency } from "./managerDeploymentConsistency";
 import { buildManagerDeploymentLinks } from "./managerDeploymentLinks";
@@ -14,7 +13,6 @@ import {
 } from "./ManagerDeploymentCardParts";
 import { ManagerHttpErrorTrend } from "./ManagerHttpErrorTrend";
 import { ManagerDeploymentHistory } from "./ManagerDeploymentHistory";
-import { ManagerDeploymentBottleneckStatusCard } from "./ManagerDeploymentBottleneckStatusCard";
 import { ManagerRouteStatusCard } from "./ManagerRouteStatusCard";
 import { ManagerDeploymentStatusPanel } from "./ManagerDeploymentStatusPanel";
 import { ManagerWatchdogAlertHistory } from "./ManagerWatchdogAlertHistory";
@@ -46,7 +44,6 @@ export function ManagerDeploymentCard({
 }: ManagerDeploymentCardProps) {
   const revision = formatDeploymentRevision(deployment?.revision);
   const latestVersion = deployment?.latest_version || "-";
-  const buildDate = formatDateTime(deployment?.build_date, timezone);
   const componentConsistency = buildDeploymentComponentConsistency(deployment?.components);
   const deploymentLinks = buildManagerDeploymentLinks({
     latestReleaseUrl: deployment?.latest_release_url,
@@ -69,7 +66,7 @@ export function ManagerDeploymentCard({
         <div>
           <div className="flex items-center gap-2">
             <PackageCheck className="h-5 w-5 text-slate-500 dark:text-slate-400" />
-            <h2 className="text-base font-semibold text-gray-900 dark:text-slate-100">Manager 배포 버전</h2>
+            <h2 className="text-base font-semibold text-gray-900 dark:text-slate-100">Manager 자체 업데이트</h2>
           </div>
           <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
             backend/frontend 이미지, Docker 헬스, Manager 라우터와 GitHub 최신 릴리즈를 확인합니다.
@@ -104,12 +101,12 @@ export function ManagerDeploymentCard({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3">
         <DeploymentFact
           description={versionDisplay.currentDetail}
           descriptionMonospace
           href={deploymentLinks.commitUrl}
-          label="현재 빌드"
+          label="현재 버전"
           value={versionDisplay.currentValue}
         />
         <DeploymentFact
@@ -118,7 +115,6 @@ export function ManagerDeploymentCard({
           value={latestVersion}
         />
         <DeploymentFact href={deploymentLinks.commitUrl} label="커밋" value={revision} monospace />
-        <DeploymentFact label="빌드 시각" value={buildDate} />
       </div>
 
       <ManagerDeploymentStatusPanel
@@ -141,16 +137,10 @@ export function ManagerDeploymentCard({
         timezone={timezone}
       />
 
-      <ManagerDeploymentBottleneckStatusCard
-        alert={deployment?.deployment_bottleneck_alert}
-        timezone={timezone}
-      />
-
       <ManagerRouteStatusCard route={deployment?.manager_route} />
 
       <ManagerDeploymentHistory
         archiveEntries={deployment?.deployment_history_archive}
-        archiveSummary={deployment?.deployment_history_archive_summary}
         entries={deployment?.deployment_history}
         source={deployment?.source}
         timezone={timezone}

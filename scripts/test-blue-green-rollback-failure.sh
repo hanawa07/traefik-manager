@@ -57,6 +57,7 @@ set -e
 grep -Fq '"status":"rollback_failed"' "${HISTORY_FILE}"
 grep -Fq '"active_slot":"green"' "${HISTORY_FILE}"
 grep -Fq '"failure_stage":"public_probe"' "${HISTORY_FILE}"
+grep -Fq '"stage_durations_ms":{}' "${HISTORY_FILE}"
 grep -Fq 'HTTP 비정상 5/5건 · 자동 rollback 미완료' "${HISTORY_FILE}"
 grep -Fq '"alert_request_status":"requested"' "${HISTORY_FILE}"
 grep -Fq '"alert_channel":"anubis"' \

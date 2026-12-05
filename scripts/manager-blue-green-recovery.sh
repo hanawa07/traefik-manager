@@ -24,12 +24,9 @@ record_deployment_history() {
   local probe_failures=0
   local failure_stage=""
   local failure_reason=""
-  local stage_durations_json="{}"
   if (( history_record_enabled == 0 || history_recorded == 1 )); then
     return
   fi
-  manager_deployment_stage_finish
-  stage_durations_json="$(manager_deployment_stage_timing_json)"
   if [[ -n "${probe_file}" && -f "${probe_file}" ]]; then
     read -r probe_total probe_failures <<< "$("${PROBE_SCRIPT}" summary "${probe_file}")"
   fi
@@ -54,10 +51,8 @@ record_deployment_history() {
     "${version}" "${revision}" "${deployment_started_at}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     "${probe_total}" "${probe_failures}" "${failure_stage}" "${failure_reason}" \
     "${alert_request_status}" "${alert_channel}" "${alert_run_url}" \
-    "${stage_durations_json}"; then
+    '{}'; then
     echo "배포 이력을 기록하지 못했습니다: ${HISTORY_FILE}" >&2
-  elif ! "${SCRIPT_DIR}/manager-deployment-bottleneck-alert.sh" "${HISTORY_FILE}"; then
-    echo "연속 병목 운영 알림을 확인하지 못했습니다" >&2
   fi
   history_recorded=1
 }
@@ -116,7 +111,6 @@ rollback() {
   local history_active_slot="${previous_slot:-unknown}"
   trap - EXIT
   set +e
-  manager_deployment_stage_finish
   stop_probe
   if (( switched == 1 )); then
     echo "배포 실패, ${previous_slot} 슬롯으로 rollback합니다" >&2
