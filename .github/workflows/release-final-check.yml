@@ -106,6 +106,7 @@ jobs:
           npm --prefix frontend run test:bottleneck-preview
           npm --prefix frontend run test:maintenance-history-query
           npm --prefix frontend run test:manager-deployment-version
+          npm --prefix frontend run test:manager-latency-status
           npm --prefix frontend run test:traefik-update-plan
           npm --prefix frontend run test:traefik-update-history
           npm --prefix frontend run test:smoke-rotation-audit

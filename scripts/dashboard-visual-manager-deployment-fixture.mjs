@@ -21,6 +21,11 @@ export async function checkManagerDeploymentArchiveFixture({ cdp, timeoutMs }) {
     ...response.data,
     latest_version: "v0.0.1",
     update_available: false,
+    settings_history_latency_monitor: {
+      ...response.data.settings_history_latency_monitor,
+      enabled: true, available: true, ready: false, alert_active: true,
+      sample_count: 1, p95_ms: 30,
+    },
     deployment_history: entries.slice(0, 2),
     deployment_history_archive: entries,
   };
@@ -71,4 +76,12 @@ export async function checkManagerDeploymentArchiveFixture({ cdp, timeoutMs }) {
   const releaseText = await evaluate(cdp, `document.body.innerText`);
   assert.match(releaseText, /릴리스와 다른 배포/, "서버 배포와 GitHub 릴리스 상태가 구분되지 않습니다");
   assert.match(releaseText, /GitHub 최신 릴리스는 v0\.0\.1/, "GitHub 릴리스와 별개라는 안내가 없습니다");
+  const latency = await evaluate(cdp, `({
+    banner: document.querySelector('[data-testid="manager-health-alert-banner"]')?.getAttribute('data-manager-latency-alert'),
+    status: document.querySelector('[data-testid="manager-settings-history-latency-status"]')?.getAttribute('data-settings-history-latency-status'),
+    text: document.body.innerText,
+  })`);
+  assert.equal(latency.banner, "pending", "표본 부족을 지연 확정 경고로 표시했습니다");
+  assert.equal(latency.status, "sampling", "복구 확인 대기를 정상으로 표시했습니다");
+  assert.match(latency.text, /이전 지연 경고의 복구 확인 대기/);
 }

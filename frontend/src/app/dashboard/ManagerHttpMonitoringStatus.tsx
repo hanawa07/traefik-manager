@@ -92,10 +92,10 @@ function SettingsHistoryLatencyStatus({
         ? "pending"
         : !monitor.available
           ? "unavailable"
-          : monitor.alert_active
-            ? "breached"
-            : !monitor.ready
-              ? "sampling"
+          : !monitor.ready
+            ? "sampling"
+            : monitor.alert_active
+              ? "breached"
               : "healthy";
   const statusLabel = {
     loading: "확인 중",
@@ -128,6 +128,9 @@ function SettingsHistoryLatencyStatus({
           {formatLatency(monitor.threshold_ms)} · 표본 {monitor.sample_count}/
           {monitor.minimum_sample_count}건
         </p>
+      ) : null}
+      {monitor?.enabled && monitor.alert_active && !monitor.ready ? (
+        <p className="mt-1">이전 지연 경고의 복구 확인 대기: 정상 표본 {monitor.minimum_sample_count}건 이상이 필요합니다.</p>
       ) : null}
     </div>
   );

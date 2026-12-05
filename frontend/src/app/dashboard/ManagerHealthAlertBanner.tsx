@@ -40,7 +40,10 @@ export function ManagerHealthAlertBanner({
   );
   const latencyMonitor = deployment?.settings_history_latency_monitor;
   const latencyBreached = Boolean(
-    latencyMonitor?.enabled && latencyMonitor.alert_active,
+    latencyMonitor?.enabled && latencyMonitor.alert_active && latencyMonitor.available && latencyMonitor.ready,
+  );
+  const latencyPending = Boolean(
+    latencyMonitor?.enabled && latencyMonitor.alert_active && (!latencyMonitor.available || !latencyMonitor.ready),
   );
   if (
     unhealthyComponents.length === 0 &&
@@ -52,7 +55,8 @@ export function ManagerHealthAlertBanner({
     !userSystemdStale &&
     !httpErrorsBreached &&
     !httpMonitorUnavailable &&
-    !latencyBreached
+    !latencyBreached &&
+    !latencyPending
   ) return null;
 
   const critical =
@@ -101,6 +105,11 @@ export function ManagerHealthAlertBanner({
       `설정 이력 API p95 ${latencyMonitor.p95_ms ?? "-"}/${latencyMonitor.threshold_ms}ms`,
     );
   }
+  if (latencyPending && latencyMonitor) {
+    details.push(latencyMonitor.available
+      ? `설정 이력 API 복구 확인 대기 (표본 ${latencyMonitor.sample_count}/${latencyMonitor.minimum_sample_count}건)`
+      : "설정 이력 API 로그 확인 불가 · 이전 지연 경고 복구 확인 대기");
+  }
 
   return (
     <div
@@ -112,7 +121,7 @@ export function ManagerHealthAlertBanner({
       data-manager-api-alert={
         httpErrorsBreached ? "breached" : httpMonitorUnavailable ? "unavailable" : "none"
       }
-      data-manager-latency-alert={latencyBreached ? "breached" : "none"}
+      data-manager-latency-alert={latencyBreached ? "breached" : latencyPending ? "pending" : "none"}
       data-user-systemd-alert={
         userSystemdUnhealthy ? "unhealthy" : userSystemdStale ? "stale" : "none"
       }
@@ -140,7 +149,7 @@ export function ManagerHealthAlertBanner({
               ? ` · systemd 점검: ${formatDateTime(userSystemd.checked_at, timezone)}`
               : ""}
           </p>
-          {httpErrorsBreached || httpMonitorUnavailable || latencyBreached ? (
+          {httpErrorsBreached || httpMonitorUnavailable || latencyBreached || latencyPending ? (
             <Link
               className="mt-2 inline-flex text-xs font-semibold underline underline-offset-2 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
               data-testid="manager-api-audit-link"

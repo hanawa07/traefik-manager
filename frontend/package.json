@@ -11,6 +11,7 @@
     "test:bottleneck-preview": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types ../scripts/deployment-bottleneck-preview-self-test.mjs",
     "test:maintenance-history-query": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types ../scripts/maintenance-history-service-query-self-test.mjs",
     "test:manager-deployment-version": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types ../scripts/manager-deployment-version-self-test.mjs",
+    "test:manager-latency-status": "node ../scripts/manager-latency-status-self-test.cjs",
     "test:traefik-update-plan": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types ../scripts/traefik-update-plan-self-test.mjs",
     "test:traefik-update-plan-visual": "node ../scripts/traefik-update-plan-visual-test.mjs",
     "test:traefik-update-history": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types ../scripts/traefik-update-history-self-test.mjs",
