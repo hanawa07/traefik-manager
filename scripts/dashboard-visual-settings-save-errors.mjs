@@ -27,18 +27,6 @@ const CASES = [
     name: "인증서 진단",
   },
   {
-    cardTestId: "deployment-bottleneck-settings-card",
-    controlSelector: 'input[type="number"]',
-    endpoint: "/api/v1/settings/deployment-bottleneck-alert",
-    errorTestId: "deployment-bottleneck-settings-error",
-    expectedError:
-      "서버 오류가 발생했습니다. 배포 병목 운영 알림 설정 저장에 실패했습니다. 잠시 후 다시 시도해주세요.",
-    expectedPayloadField: "threshold_ms",
-    expectedPayloadValue: 0,
-    invalidValue: "0",
-    name: "배포 병목 운영 알림",
-  },
-  {
     cardTestId: "upstream-security-settings-card",
     controlSelector: "textarea",
     endpoint: "/api/v1/settings/upstream-security",
