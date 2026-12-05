@@ -78,7 +78,11 @@ async function checkPaginationSnapshot() {
     'select[aria-label="감사 로그 페이지 크기"]': size,
     'button[aria-label="다음 감사 로그 페이지"]': {
       get disabled() { return busy || page >= Math.ceil(51 / Number(size.value)); },
-      click() { page += 1; location.search = `?page=${page}`; },
+      click() {
+        if (this.disabled) return;
+        page += 1;
+        location.search = `?page=${page}`;
+      },
     },
   };
   const cdp = {
@@ -89,9 +93,9 @@ async function checkPaginationSnapshot() {
         Event: class {}, location, URLSearchParams,
       });
       calls += 1;
-      // A refetch may start after a separate readiness check, before the snapshot.
+      // Refetch between browser calls must not invalidate the read-and-click step.
       if (calls === 1) busy = false;
-      else if (calls === 2 && value === true) busy = true;
+      else busy = calls === 2;
       return { result: { value } };
     },
   };

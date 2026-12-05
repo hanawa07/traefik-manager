@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 
 import {
-  clickAriaLabel,
   evaluate,
   waitForCondition,
 } from "./dashboard-visual-runtime.mjs";
@@ -16,7 +15,9 @@ export async function assertAuditPagination(cdp, timeoutMs) {
     const currentPage = Number(nav?.getAttribute('data-audit-page'));
     const total = Number(nav?.getAttribute('data-audit-total'));
     const next = document.querySelector('button[aria-label="다음 감사 로그 페이지"]');
-    return { currentPage, nextDisabled: next?.disabled, pageSize, total };
+    const snapshot = { currentPage, nextDisabled: next?.disabled, pageSize, total };
+    if (!snapshot.nextDisabled) next?.click();
+    return snapshot;
   })()`, timeoutMs, "감사 로그 페이지네이션 로드가 완료되지 않았습니다");
   assert.ok(Number.isInteger(snapshot.total) && snapshot.total >= 0, "감사 로그 총 건수가 올바르지 않습니다");
   assert.ok(Number.isInteger(snapshot.currentPage) && snapshot.currentPage >= 1, "감사 로그 현재 페이지가 올바르지 않습니다");
@@ -27,7 +28,6 @@ export async function assertAuditPagination(cdp, timeoutMs) {
     "감사 로그 다음 페이지 상태가 페이지 정보와 맞지 않습니다",
   );
   if (!snapshot.nextDisabled) {
-    await clickAriaLabel(cdp, "다음 감사 로그 페이지");
     const nextPage = snapshot.currentPage + 1;
     await waitForAuditQueryParam(cdp, "page", String(nextPage), timeoutMs);
     await waitForCondition(
@@ -38,14 +38,13 @@ export async function assertAuditPagination(cdp, timeoutMs) {
       "감사 로그 다음 페이지 결과가 로드되지 않았습니다",
     );
   }
-  const pageSizeChanged = await evaluate(cdp, `(() => {
+  await waitForCondition(cdp, `(() => {
     const select = document.querySelector('select[aria-label="감사 로그 페이지 크기"]');
-    if (!select) return false;
+    if (!select || select.disabled) return false;
     select.value = '100';
     select.dispatchEvent(new Event('change', { bubbles: true }));
     return true;
-  })()`);
-  assert.equal(pageSizeChanged, true, "감사 로그 페이지 크기 선택을 찾지 못했습니다");
+  })()`, timeoutMs, "감사 로그 페이지 크기 선택이 준비되지 않았습니다");
   await waitForAuditQueryParam(cdp, "page_size", "100", timeoutMs);
   await waitForAuditQueryParamAbsent(cdp, "page", timeoutMs);
   await waitForCondition(
@@ -58,17 +57,16 @@ export async function assertAuditPagination(cdp, timeoutMs) {
   );
   const targetPage = Math.min(3, Math.ceil(snapshot.total / 100));
   if (targetPage <= 1) return;
-  const directPageChanged = await evaluate(cdp, `(() => {
+  await waitForCondition(cdp, `(() => {
     const input = document.querySelector('input[aria-label="감사 로그 페이지 번호"]');
     const button = document.querySelector('button[aria-label="감사 로그 페이지 이동"]');
-    if (!input || !button) return false;
+    if (!input || !button || input.disabled || button.disabled) return false;
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
     setter?.call(input, ${targetPage});
     input.dispatchEvent(new Event('input', { bubbles: true }));
     button.click();
     return true;
-  })()`);
-  assert.equal(directPageChanged, true, "감사 로그 페이지 번호 이동 입력을 찾지 못했습니다");
+  })()`, timeoutMs, "감사 로그 페이지 번호 이동 입력이 준비되지 않았습니다");
   await waitForAuditQueryParam(cdp, "page", String(targetPage), timeoutMs);
   await waitForCondition(
     cdp,
