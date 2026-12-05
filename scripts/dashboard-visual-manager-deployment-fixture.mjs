@@ -19,6 +19,8 @@ export async function checkManagerDeploymentArchiveFixture({ cdp, timeoutMs }) {
   }));
   const fixture = {
     ...response.data,
+    latest_version: "v0.0.1",
+    update_available: false,
     deployment_history: entries.slice(0, 2),
     deployment_history_archive: entries,
   };
@@ -66,4 +68,7 @@ export async function checkManagerDeploymentArchiveFixture({ cdp, timeoutMs }) {
   assert.equal(snapshot.timings, 0, "과거 시간 자료가 화면에 다시 표시됩니다");
   assert.equal(snapshot.links, true, "업데이트 커밋 링크가 누락됐습니다");
   assert.equal(snapshot.overflow, false, "업데이트 이력이 화면을 넘습니다");
+  const releaseText = await evaluate(cdp, `document.body.innerText`);
+  assert.match(releaseText, /릴리스와 다른 배포/, "서버 배포와 GitHub 릴리스 상태가 구분되지 않습니다");
+  assert.match(releaseText, /GitHub 최신 릴리스는 v0\.0\.1/, "GitHub 릴리스와 별개라는 안내가 없습니다");
 }

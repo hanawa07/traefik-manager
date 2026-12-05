@@ -52,10 +52,15 @@ export function buildDeploymentVersionDisplay({
     };
   }
   if (updateAvailable === false) {
+    const differs = Boolean(currentVersion && latest &&
+      normalizeSemver(currentVersion) !== normalizeSemver(latest));
     return {
       currentValue: currentVersion || "-",
-      statusLabel: "최신 상태",
-      state: "current",
+      statusLabel: differs ? "릴리스와 다른 배포" : "업데이트 불필요",
+      releaseMessage: differs
+        ? `현재 서버에는 ${currentVersion}이 배포되어 있습니다. GitHub 최신 릴리스는 ${latest}입니다. 서버 배포와 릴리스 발행은 별개입니다.`
+        : currentVersion && latest ? "현재 배포 버전이 GitHub 최신 릴리스와 같습니다." : undefined,
+      state: differs ? "post_release" : "current",
     };
   }
   if (latestVersionError) {
