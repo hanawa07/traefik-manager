@@ -39,3 +39,22 @@ Traefik 자체 업데이트, 사용자 systemd 감시 및 다른 서비스 설�
 - 별도 npm audit에서 개발 의존성 cross-spawn의 Windows 명령 실행 관련 critical도
   확인했다. 운영 의존성(`--omit=dev`) 목록에는 cross-spawn이 없지만 패치 검토는 남는다.
   Next.js moderate 및 다른 개발 의존성 경고도 해결됐다고 간주하지 않는다.
+
+## 후속 수정: 스모크 이동 경합과 보안 패치
+
+- 감사 CSV 복구 검사에서 `Page.navigate` 직후 이전 문서의 DOM이 검사 조건을
+  만족하면 다음 단계가 먼저 시작되는 문제를 로컬에서 재현했다. 기존
+  `navigateAndWait`로 새 문서의 load 이벤트를 기다리며, 지연된 load 회귀 검사를
+  공통 스모크 self-test에 포함했다. 이것만으로 과거 `Failed to fetch`의 원인까지
+  확정하지는 않으며, 재발 시 호스트 CLI 로그에 호출 스택을 남긴다.
+- Next.js와 eslint-config-next를 16.4.6으로 맞췄다. 다음 minor로 자동 이동하지
+  않도록 16.4 패치 범위(`~16.4.6`)와 lockfile을 사용한다.
+- 기존 허용 범위 안에서 typescript-eslint 8.74.0, cross-spawn 7.1.2를 갱신했다.
+  minimatch는 상위 패키지가 요구하는 11.0.10을 사용하고, ESLint 플러그인의
+  3.1.5 계열은 유지한다. 전역 강제 override나 신규 직접 의존성은 추가하지 않았다.
+- 로컬 npm audit은 개발 의존성 포함·제외 모두 취약점 0건이다. 이는 검사 시점의
+  npm 권고 목록 기준이며 다른 종류의 보안 점검 전체를 대신하지 않는다.
+- 백엔드 797개, 프론트 lint/build, 폼 23개·리다이렉트 보안 4개 회귀 검사,
+  스모크 self-test, 배포 self-test와 격리 rollback 검사가 통과했다.
+- 포니테일 리뷰: 기존 이동 helper 재사용, 새 의존성·재시도 계층 없음.
+  운영 배포 및 전체 스모크 결과는 실제 실행 후 별도로 기록한다.
