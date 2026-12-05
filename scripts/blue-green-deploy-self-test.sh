@@ -20,7 +20,7 @@ run_blue_green_deploy_self_test() {
   [[ "$(build_health_curl_resolve 'http://manager.example.com:8080/api/health' '192.0.2.10')" == "manager.example.com:8080:192.0.2.10" ]]
   curl_log="${temporary_dir}/curl.log"
   # probe 함수가 아래 테스트 대역을 간접 호출합니다.
-  # shellcheck disable=SC2317
+  # shellcheck disable=SC2317,SC2329
   curl() { printf '%s\n' "$*" > "${curl_log}"; }
   probe_public_continuity "https://storefront.example.com/products"
   unset -f curl
@@ -36,7 +36,7 @@ run_blue_green_deploy_self_test() {
   printf 'slot=blue\nversion=%s\nrevision=%s\n' \
     "${test_version}" "${test_revision}" > "${state_file}"
   # 중복 판정이 아래 Docker 테스트 대역을 간접 호출합니다.
-  # shellcheck disable=SC2317
+  # shellcheck disable=SC2317,SC2329
   docker() {
     local format="${3:-}"
     local container_name="${4:-}"
