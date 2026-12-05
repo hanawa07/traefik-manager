@@ -1,5 +1,9 @@
 import asyncio
+from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timedelta, timezone
+from functools import partial
+from multiprocessing import get_context
+from typing import Callable
 
 from app.core.config import settings
 from app.core.manager_http_request_log import (
@@ -26,6 +30,17 @@ from app.infrastructure.manager_deployment_history import (
 
 
 MANAGER_TRAEFIK_ACCESS_LOG_CACHE_SECONDS = 300
+
+# CPU parsing in a thread still competes with SQLite callbacks for the GIL.
+_log_executor = ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn"))
+
+
+async def _aggregate_logs(
+    builder: Callable[..., dict[str, object]], *args: object, **kwargs: object,
+) -> dict[str, object]:
+    return await asyncio.get_running_loop().run_in_executor(
+        _log_executor, partial(builder, *args, **kwargs),
+    )
 
 
 class ManagerTraefikAccessLogReader:
@@ -95,11 +110,13 @@ async def read_manager_http_error_summary(
             checked_at=checked_at,
         ),
     )
-    summary = build_manager_http_error_summary(
+    deployment_history = await asyncio.to_thread(read_manager_deployment_history)
+    summary = await _aggregate_logs(
+        build_manager_http_error_summary,
         log_text,
         checked_at=checked_at,
         client_cancellation_log_text=traefik_log_text,
-        deployment_history=read_manager_deployment_history(),
+        deployment_history=deployment_history,
         window_hours=window_hours,
         path_filter=path_filter,
     )
@@ -130,7 +147,8 @@ async def read_manager_http_error_counts(
         docker_enabled=docker_enabled,
         since=int((current - timedelta(minutes=window_minutes)).timestamp()),
     )
-    return count_manager_http_errors(
+    return await _aggregate_logs(
+        count_manager_http_errors,
         log_text,
         checked_at=current,
         window_minutes=window_minutes,
@@ -150,7 +168,8 @@ async def read_manager_http_error_preview(
         docker_enabled=docker_enabled,
         since=int((current - timedelta(hours=MANAGER_HTTP_ERROR_WINDOW_HOURS)).timestamp()),
     )
-    return build_manager_http_error_preview(
+    return await _aggregate_logs(
+        build_manager_http_error_preview,
         log_text,
         checked_at=current,
         window_minutes=window_minutes,
@@ -183,12 +202,18 @@ async def read_manager_settings_history_latency(
             (current - timedelta(minutes=SETTINGS_HISTORY_LATENCY_WINDOW_MINUTES)).timestamp()
         ),
     )
-    return build_settings_history_latency_summary(log_text, checked_at=current)
+    return await _aggregate_logs(
+        build_settings_history_latency_summary, log_text, checked_at=current,
+    )
 
 
 async def _read_request_logs(*, docker_enabled: bool, since: int) -> tuple[str | None, dict[str, object]]:
-    status = get_manager_http_request_log_status(settings.TRAEFIK_MANAGER_REQUEST_LOG_PATH)
-    log_text = read_manager_http_request_logs(settings.TRAEFIK_MANAGER_REQUEST_LOG_PATH)
+    status = await asyncio.to_thread(
+        get_manager_http_request_log_status, settings.TRAEFIK_MANAGER_REQUEST_LOG_PATH,
+    )
+    log_text = await asyncio.to_thread(
+        read_manager_http_request_logs, settings.TRAEFIK_MANAGER_REQUEST_LOG_PATH,
+    )
     if log_text is not None:
         return log_text, {"source": "persistent", **status}
     if docker_enabled:

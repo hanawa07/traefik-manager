@@ -111,7 +111,7 @@ async def test_settings_history_latency_alerts_cools_down_and_recovers(monkeypat
 
     assert first["recorded_event_count"] == 1
     assert sampling["ready"] is False
-    assert sampling["alert_active"] is False
+    assert sampling["alert_active"] is True
     assert sampling["recorded_event_count"] == 0
     assert suppressed["suppressed_count"] == 1
     assert repeated["recorded_event_count"] == 1
@@ -127,6 +127,42 @@ async def test_settings_history_latency_alerts_cools_down_and_recovers(monkeypat
         StubSettingsRepository.store[monitor.MANAGER_SETTINGS_HISTORY_LATENCY_STATE_KEY]
     )
     assert state["alert_active"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sample_count", [0, 1, 4, None])
+async def test_incomplete_samples_preserve_warning_until_confirmed_recovery(monkeypatch, sample_count):
+    StubSettingsRepository.store = {
+        "manager_health_monitoring_enabled": "true",
+        monitor.MANAGER_SETTINGS_HISTORY_LATENCY_STATE_KEY: json.dumps({
+            "available": True, "ready": True, "alert_active": True,
+            "last_alert_at": "2026-07-23T01:00:00+00:00",
+            "sample_count": 6, "p95_ms": 2759.16,
+        }),
+    }
+    recorded = []
+    _patch_dependencies(monkeypatch, recorded)
+    StubLatencyReader.summary = {
+        "available": sample_count is not None,
+        "ready": False, "breached": False,
+        "sample_count": sample_count or 0, "p95_ms": 30,
+    }
+    options = {
+        "session_factory": make_session, "latency_reader": read_stub_latency,
+        "now": datetime(2026, 7, 23, 1, 10, tzinfo=timezone.utc),
+        "minimum_interval_seconds": 0,
+    }
+    pending = await monitor.check_manager_settings_history_latency_once(**options)
+    assert pending["alert_active"] is True
+    assert recorded == []
+    StubLatencyReader.summary = {**_summary(p95_ms=30), "sample_count": 5}
+    recovered = await monitor.check_manager_settings_history_latency_once(**options)
+    assert recovered["alert_active"] is False
+    assert recovered["recorded_event_count"] == 1
+    await monitor.check_manager_settings_history_latency_once(**options)
+    assert [item["detail"]["event"] for item in recorded] == [
+        "manager_settings_history_latency_recovered",
+    ]
 
 
 @pytest.mark.asyncio
