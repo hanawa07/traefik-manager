@@ -1,6 +1,8 @@
 import json
 import logging
 
+import pytest
+
 from app.core.logging_config import JsonFormatter
 from app.core.manager_http_request_log import (
     create_manager_http_request_log_handler,
@@ -86,3 +88,43 @@ def test_request_log_handler_excludes_synthetic_requests(tmp_path):
     lines = read_manager_http_request_logs(str(target)).splitlines()
     assert len(lines) == 1
     assert json.loads(lines[0])["path"] == "/api/v1/services"
+
+
+@pytest.mark.parametrize("failure", ["write", "rotation"])
+def test_request_log_write_failures_are_visible_until_a_successful_write(tmp_path, monkeypatch, capsys, failure):
+    target = tmp_path / "requests.jsonl"
+    handler = create_manager_http_request_log_handler(str(target))
+    record = logging.LogRecord("app.request", logging.INFO, __file__, 1, "fixture", (), None)
+    handler.handle(record)
+    original_stream = handler.stream
+
+    def fail(*_args):
+        raise OSError("private failure detail")
+
+    class BrokenStream:
+        write = staticmethod(fail)
+
+        def __getattr__(self, name):
+            return getattr(original_stream, name)
+
+    try:
+        with monkeypatch.context() as patch:
+            if failure == "write":
+                patch.setattr(handler, "stream", BrokenStream())
+            else:
+                patch.setattr(handler, "maxBytes", 1)
+                patch.setattr(handler, "doRollover", fail)
+            handler.handle(record)
+            assert manager_http_request_logs_available(str(target)) is True
+            state = get_manager_http_request_log_status(str(target))
+            assert state["write_failed"] is True
+            assert "private failure detail" not in json.dumps(state)
+        record.synthetic = True
+        handler.handle(record)
+        assert get_manager_http_request_log_status(str(target))["write_failed"] is True
+        record.synthetic = False
+        handler.handle(record)
+        assert get_manager_http_request_log_status(str(target))["write_failed"] is False
+    finally:
+        handler.close()
+    capsys.readouterr()

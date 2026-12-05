@@ -198,7 +198,7 @@ async def test_notify_if_needed_posts_manager_log_storage_warning_to_telegram(mo
     )
     audit_log.detail.update(
         {
-            "status": "capacity",
+            "status": "write_failed",
             "source": "persistent",
             "size_bytes": 800,
             "capacity_bytes": 1_000,
@@ -225,5 +225,5 @@ async def test_notify_if_needed_posts_manager_log_storage_warning_to_telegram(mo
 
     assert result is True
     assert "Manager 요청 로그 보관 경고" in posted[0][1]["text"]
-    assert "보관 상태: capacity" in posted[0][1]["text"]
+    assert "보관 상태: write_failed" in posted[0][1]["text"]
     assert "사용량: 800 / 1000 bytes (80.0%)" in posted[0][1]["text"]

@@ -71,7 +71,7 @@ def test_log_storage_monitor_compares_unrounded_capacity_percent():
 
 
 @pytest.mark.asyncio
-async def test_log_storage_monitor_does_not_repeat_capacity_warning(monkeypatch):
+async def test_capacity_is_info_but_fallback_warning_repeats_and_recovers(monkeypatch):
     StubSettingsRepository.store = {"manager_health_monitoring_enabled": "true"}
     StubDockerClient.storage = {
         "source": "persistent",
@@ -130,10 +130,10 @@ async def test_log_storage_monitor_does_not_repeat_capacity_warning(monkeypatch)
     )
 
     assert first["status"] == "capacity"
-    assert first["recorded_event_count"] == 1
-    assert suppressed["suppressed_count"] == 1
+    assert first["recorded_event_count"] == 0
+    assert suppressed["suppressed_count"] == 0
     assert repeated["recorded_event_count"] == 0
-    assert repeated["suppressed_count"] == 1
+    assert repeated["suppressed_count"] == 0
     assert changed["status"] == "docker"
     assert changed["recorded_event_count"] == 1
     assert repeated_source_failure["recorded_event_count"] == 1
@@ -142,11 +142,9 @@ async def test_log_storage_monitor_does_not_repeat_capacity_warning(monkeypatch)
     assert [item["detail"]["event"] for item in recorded] == [
         "manager_http_log_storage_warning",
         "manager_http_log_storage_warning",
-        "manager_http_log_storage_warning",
         "manager_http_log_storage_recovered",
     ]
     assert [item["detail"]["status"] for item in recorded] == [
-        "capacity",
         "docker",
         "docker",
         "healthy",
@@ -157,6 +155,52 @@ async def test_log_storage_monitor_does_not_repeat_capacity_warning(monkeypatch)
         ]
     )
     assert state["alert_active"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("previous_status,size,expected_recovery", [
+    ("capacity", 900, 0), ("capacity", 100, 0),
+    ("docker", 900, 1), ("unavailable", 900, 1), ("write_failed", 900, 1),
+])
+async def test_legacy_capacity_is_not_reported_as_an_operational_recovery(
+    monkeypatch, previous_status, size, expected_recovery,
+):
+    StubSettingsRepository.store = {
+        "manager_health_monitoring_enabled": "true",
+        manager_http_log_storage_monitor.MANAGER_HTTP_LOG_STORAGE_STATE_KEY: json.dumps({
+            "alert_active": True, "status": previous_status,
+            "last_alert_at": "2026-07-14T18:00:00+00:00",
+        }),
+    }
+    StubDockerClient.storage = {"source": "persistent", "size_bytes": size, "capacity_bytes": 1_000}
+    recorded = []
+    _patch_dependencies(monkeypatch, recorded)
+    result = await manager_http_log_storage_monitor.check_manager_http_log_storage_once(
+        session_factory=make_session, client_factory=StubDockerClient,
+        now=datetime(2026, 7, 14, 19, 0, tzinfo=timezone.utc),
+    )
+    assert result["recorded_event_count"] == expected_recovery
+    assert all(item["detail"]["event"] == "manager_http_log_storage_recovered" for item in recorded)
+    state = json.loads(StubSettingsRepository.store[manager_http_log_storage_monitor.MANAGER_HTTP_LOG_STORAGE_STATE_KEY])
+    assert state["alert_active"] is False
+    assert state["last_alert_at"] == "2026-07-14T18:00:00+00:00"
+
+
+@pytest.mark.asyncio
+async def test_write_failure_warns_even_when_old_logs_are_readable(monkeypatch):
+    StubSettingsRepository.store = {"manager_health_monitoring_enabled": "true"}
+    StubDockerClient.storage = {
+        "source": "persistent", "size_bytes": 900, "capacity_bytes": 1_000, "write_failed": True,
+    }
+    recorded = []
+    _patch_dependencies(monkeypatch, recorded)
+    result = await manager_http_log_storage_monitor.check_manager_http_log_storage_once(
+        session_factory=make_session, client_factory=StubDockerClient,
+        now=datetime(2026, 7, 14, 19, 0, tzinfo=timezone.utc),
+    )
+    assert result["status"] == "write_failed"
+    assert result["recorded_event_count"] == 1
+    assert recorded[0]["detail"]["event"] == "manager_http_log_storage_warning"
 
 
 @pytest.mark.asyncio

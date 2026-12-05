@@ -5,6 +5,20 @@ from pathlib import Path
 
 MANAGER_HTTP_REQUEST_LOG_BACKUP_COUNT = 5
 MANAGER_HTTP_REQUEST_LOG_MAX_BYTES = 5 * 1024 * 1024
+_write_failed_paths: set[str] = set()
+
+
+class _ManagerRequestLogHandler(RotatingFileHandler):
+    def emit(self, record: logging.LogRecord) -> None:
+        self._emit_failed = False
+        super().emit(record)
+        if not self._emit_failed:
+            _write_failed_paths.discard(self.baseFilename)
+
+    def handleError(self, record: logging.LogRecord) -> None:
+        self._emit_failed = True
+        _write_failed_paths.add(self.baseFilename)
+        super().handleError(record)
 
 
 class _PersistentRequestFilter(logging.Filter):
@@ -15,7 +29,7 @@ class _PersistentRequestFilter(logging.Filter):
 def create_manager_http_request_log_handler(path: str) -> RotatingFileHandler:
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    handler = RotatingFileHandler(
+    handler = _ManagerRequestLogHandler(
         target,
         maxBytes=MANAGER_HTTP_REQUEST_LOG_MAX_BYTES,
         backupCount=MANAGER_HTTP_REQUEST_LOG_BACKUP_COUNT,
@@ -52,7 +66,7 @@ def manager_http_request_logs_available(path: str) -> bool:
     return False
 
 
-def get_manager_http_request_log_status(path: str) -> dict[str, int]:
+def get_manager_http_request_log_status(path: str) -> dict[str, int | bool]:
     target = Path(path)
     size_bytes = 0
     file_count = 0
@@ -67,6 +81,7 @@ def get_manager_http_request_log_status(path: str) -> dict[str, int]:
         except OSError:
             continue
     return {
+        "write_failed": str(target.absolute()) in _write_failed_paths,
         "size_bytes": size_bytes,
         "capacity_bytes": MANAGER_HTTP_REQUEST_LOG_MAX_BYTES
         * (MANAGER_HTTP_REQUEST_LOG_BACKUP_COUNT + 1),

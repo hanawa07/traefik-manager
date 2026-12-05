@@ -56,18 +56,15 @@ async def check_manager_http_log_storage_once(
 
         detail = _normalize_storage(storage)
         status = str(detail["status"])
-        warning_active = status != "healthy"
+        warning_active = status in {"docker", "unavailable", "write_failed"}
         previous_status = previous.get("status")
-        was_active = bool(previous.get("alert_active"))
+        # Reclassifying the old capacity notice is not an operational recovery.
+        was_active = bool(previous.get("alert_active")) and previous_status != "capacity"
         event: str | None = None
-        repeatable_warning = status in {"docker", "unavailable"}
         if warning_active and (
             not was_active
             or previous_status != status
-            or (
-                repeatable_warning
-                and _alert_due(previous, current, effective_cooldown_seconds)
-            )
+            or _alert_due(previous, current, effective_cooldown_seconds)
         ):
             event = "manager_http_log_storage_warning"
         elif not warning_active and was_active:
@@ -122,7 +119,9 @@ def _normalize_storage(storage: dict[str, object]) -> dict[str, object]:
     raw_usage_percent = size_bytes / capacity_bytes * 100 if capacity_bytes > 0 else 0.0
     usage_percent = min(100.0, round(raw_usage_percent, 1))
     status = "healthy"
-    if source in {"docker", "unavailable"}:
+    if storage.get("write_failed") is True:
+        status = "write_failed"
+    elif source in {"docker", "unavailable"}:
         status = source
     elif raw_usage_percent >= MANAGER_HTTP_LOG_STORAGE_WARNING_PERCENT:
         status = "capacity"

@@ -45,6 +45,7 @@ class ManagerHttpClientCancellationSummaryResponse(BaseModel):
 
 class ManagerHttpRequestLogStorageResponse(BaseModel):
     source: Literal["persistent", "docker", "unavailable"] = "unavailable"
+    write_failed: bool = False
     size_bytes: int = Field(default=0, ge=0)
     capacity_bytes: int = Field(default=0, ge=0)
     file_count: int = Field(default=0, ge=0)
