@@ -7,21 +7,17 @@ import {
 } from "./dashboard-visual-runtime.mjs";
 
 export async function assertAuditPagination(cdp, timeoutMs) {
-  await waitForCondition(
-    cdp,
-    `Boolean(document.querySelector('nav[aria-label="감사 로그 페이지"]')) &&
-      document.querySelector('[data-visual-surface]')?.getAttribute('aria-busy') === 'false'`,
-    timeoutMs,
-    "감사 로그 페이지네이션 로드가 완료되지 않았습니다",
-  );
-  const snapshot = await evaluate(cdp, `(() => {
+  const snapshot = await waitForCondition(cdp, `(() => {
     const nav = document.querySelector('nav[aria-label="감사 로그 페이지"]');
+    if (!nav || document.querySelector('[data-visual-surface]')?.getAttribute('aria-busy') !== 'false') {
+      return false;
+    }
     const pageSize = Number(document.querySelector('select[aria-label="감사 로그 페이지 크기"]')?.value);
     const currentPage = Number(nav?.getAttribute('data-audit-page'));
     const total = Number(nav?.getAttribute('data-audit-total'));
     const next = document.querySelector('button[aria-label="다음 감사 로그 페이지"]');
     return { currentPage, nextDisabled: next?.disabled, pageSize, total };
-  })()`);
+  })()`, timeoutMs, "감사 로그 페이지네이션 로드가 완료되지 않았습니다");
   assert.ok(Number.isInteger(snapshot.total) && snapshot.total >= 0, "감사 로그 총 건수가 올바르지 않습니다");
   assert.ok(Number.isInteger(snapshot.currentPage) && snapshot.currentPage >= 1, "감사 로그 현재 페이지가 올바르지 않습니다");
   assert.ok(Number.isInteger(snapshot.pageSize) && snapshot.pageSize > 0, "감사 로그 페이지 크기가 올바르지 않습니다");

@@ -26,7 +26,7 @@ export async function runDashboardVisualSmoke(options) {
 }
 
 export async function runDashboardVisualSmokeSelfTest() {
-  runDashboardVisualSmokeBaseSelfTest();
+  await runDashboardVisualSmokeBaseSelfTest();
   const artifactDir = await mkdtemp(join(tmpdir(), "traefik-smoke-metadata-"));
   try {
     await writeVisualFailureMetadata({

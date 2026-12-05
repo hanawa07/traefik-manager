@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
+import { runInNewContext } from "node:vm";
 
+import { assertAuditPagination } from "./dashboard-visual-audit-filter-controls.mjs";
 import { checkAuditRotationExportRecovery } from "./dashboard-visual-audit-rotation-recovery.mjs";
 
 export async function runAuditNavigationSelfTest() {
+  await checkPaginationSnapshot();
   const date = "2026-12-05";
   const id = "00000000-0000-4000-8000-000000000001";
   const origin = "https://manager.example.com";
@@ -56,6 +59,44 @@ export async function runAuditNavigationSelfTest() {
     releaseLoad();
     await running;
   }
+}
+
+async function checkPaginationSnapshot() {
+  let busy = true;
+  let page = 1;
+  let calls = 0;
+  const location = { search: "" };
+  const size = {
+    value: "50",
+    dispatchEvent() { page = 1; location.search = "?page_size=100"; },
+  };
+  const nodes = {
+    'nav[aria-label="감사 로그 페이지"]': {
+      getAttribute: key => key === "data-audit-page" ? String(page) : "51",
+    },
+    '[data-visual-surface]': { getAttribute: () => String(busy) },
+    'select[aria-label="감사 로그 페이지 크기"]': size,
+    'button[aria-label="다음 감사 로그 페이지"]': {
+      get disabled() { return busy || page >= Math.ceil(51 / Number(size.value)); },
+      click() { page += 1; location.search = `?page=${page}`; },
+    },
+  };
+  const cdp = {
+    send: async (method, { expression }) => {
+      assert.equal(method, "Runtime.evaluate");
+      const value = runInNewContext(expression, {
+        document: { querySelector: selector => nodes[selector] || nodes[`button${selector}`] },
+        Event: class {}, location, URLSearchParams,
+      });
+      calls += 1;
+      // A refetch may start after a separate readiness check, before the snapshot.
+      if (calls === 1) busy = false;
+      else if (calls === 2 && value === true) busy = true;
+      return { result: { value } };
+    },
+  };
+  await assertAuditPagination(cdp, 1000);
+  assert.equal(size.value, "100");
 }
 
 if (process.argv[1]?.endsWith("/audit-navigation-self-test.mjs")) {
