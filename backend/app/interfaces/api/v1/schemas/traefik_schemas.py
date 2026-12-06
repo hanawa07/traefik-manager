@@ -28,6 +28,11 @@ class TraefikEncodedPathBlockBucketResponse(BaseModel):
     blocked_request_count: int
 
 
+class TraefikEncodedPathCountValueResponse(BaseModel):
+    value: str
+    request_count: int = Field(ge=0)
+
+
 class TraefikEncodedPathBlockSummaryResponse(BaseModel):
     available: bool
     collection_available: bool
@@ -48,6 +53,8 @@ class TraefikEncodedPathBlockSummaryResponse(BaseModel):
     encoded_characters: list[TraefikEncodedPathCharacterResponse] = Field(
         default_factory=list
     )
+    request_methods: list[TraefikEncodedPathCountValueResponse] = Field(default_factory=list)
+    encoded_patterns: list[TraefikEncodedPathCountValueResponse] = Field(default_factory=list)
     buckets: list[TraefikEncodedPathBlockBucketResponse] = Field(default_factory=list)
 
 

@@ -24,6 +24,15 @@ const CHECKS = [
     validate: (data) => typeof data?.connected === "boolean" && typeof data?.domains === "object",
   },
   {
+    label: "인코딩 경로 차단 집계",
+    path: "/api/v1/traefik/encoded-path-blocks",
+    validate: (data) => [data?.request_methods, data?.encoded_patterns].every((values) =>
+      Array.isArray(values) && values.every((item) =>
+        typeof item?.value === "string" && Number.isInteger(item?.request_count) && item.request_count >= 0,
+      ),
+    ),
+  },
+  {
     label: "서비스 헬스",
     path: "/api/v1/services/health/all",
     validate: (data) => data && typeof data === "object" && !Array.isArray(data),
@@ -90,6 +99,13 @@ export async function runSmokeServicesApiChecks(cdp) {
 }
 
 export function runSmokeServicesApiChecksSelfTest() {
+  const encodedCheck = CHECKS.find((check) => check.label === "인코딩 경로 차단 집계");
+  assert.equal(encodedCheck.validate({}), false);
+  assert.equal(encodedCheck.validate({ request_methods: [], encoded_patterns: [] }), true);
+  assert.equal(encodedCheck.validate({
+    request_methods: [{ value: "GET", request_count: 13 }],
+    encoded_patterns: [{ value: "%25", request_count: 13 }],
+  }), true);
   const rotationCheck = CHECKS.find((check) => check.label === "스모크 회전 상태");
   assert.match(rotationCheck.failureMessage({ is_stale: true, stale_after_days: 35 }), /35일/);
   assert.equal(rotationCheck.failureMessage({ is_stale: false, stale_after_days: 35 }), null);
